@@ -143,6 +143,23 @@ export function useApi(path, deps = []) {
   }, [path, nonce, ...deps])
 
   const reload = useCallback(() => setNonce((n) => n + 1), [])
+
+  // A competition device is often left open on another screen while someone else changes the
+  // data. Coming back to the tab re-reads it, so what is on screen is current rather than as
+  // stale as the last time this tab was looked at.
+  useEffect(() => {
+    if (!path) return undefined
+    const bump = () => {
+      if (document.visibilityState === 'visible') setNonce((n) => n + 1)
+    }
+    window.addEventListener('focus', bump)
+    document.addEventListener('visibilitychange', bump)
+    return () => {
+      window.removeEventListener('focus', bump)
+      document.removeEventListener('visibilitychange', bump)
+    }
+  }, [path])
+
   return { ...state, reload }
 }
 

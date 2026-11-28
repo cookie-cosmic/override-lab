@@ -62,38 +62,35 @@ export function ChapterLogin() {
 }
 
 /**
- * Team workspaces open from a chapter session. There is no public path straight into a team:
- * the server requires the chapter authorization before it checks the team code.
+ * Team workspaces. A team that belongs to a chapter is opened from that chapter's dashboard, so
+ * the server asks for the chapter authorization before it checks the team code. A team with no
+ * chapter has no dashboard to open it from, and this screen is then the only door — which is why
+ * the form is always offered and the server decides. It used to refuse before showing a field,
+ * leaving a team with no chapter with no way to sign a device in at all.
  */
 export function TeamLogin({ query }) {
   const { isChapter, isTeam, access } = useAccess()
   const prefilled = query?.get('team') || ''
-  const allowed = isChapter || (isTeam && access.viaChapter)
-
-  if (!allowed) {
-    return (
-      <AuthShell
-        title="Team workspace"
-        subtitle="Open your chapter first."
-        footnote="Team workspaces are reached through your chapter dashboard."
-      >
-        <p className="small">
-          Enter your chapter access code, then choose the team you want to open. Each team still needs its own code.
-        </p>
-        <Btn variant="primary" block onClick={() => navigate('chapter-login')}>
-          Continue to chapter access
-        </Btn>
-      </AuthShell>
-    )
-  }
+  const viaChapter = isChapter || (isTeam && access.viaChapter)
 
   return (
     <AuthShell
       title="Team workspace"
-      subtitle={prefilled ? `Team ${prefilled}` : 'Choose a team and enter its code.'}
+      subtitle={prefilled ? `Team ${prefilled}` : 'Enter your team number and its access code.'}
       footnote="Contact your team captain if you need your access code."
     >
+      {!viaChapter && (
+        <p className="small dim">
+          If a chapter runs this team, open the chapter first — its code is checked before the team code. Teams without a
+          chapter sign in here directly.
+        </p>
+      )}
       <AccessForm initialMode="team" initialTeam={prefilled} onDone={routeForAccess} />
+      {!viaChapter && (
+        <Btn variant="ghost" block onClick={() => navigate('chapter-login')}>
+          Open a chapter instead
+        </Btn>
+      )}
     </AuthShell>
   )
 }

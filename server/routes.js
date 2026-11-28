@@ -212,22 +212,47 @@ export async function handleApi(req, res, url) {
         })
       }
       let rows = []
-      try {
-        const json = await new RobotEvents(authToken).get('/teams', { 'number[]': [number], per_page: 50 })
-        rows = (json.data || []).filter((t) => normalizeTeam(t.number) === number)
-      } catch (e) {
-        return sendJson(res, 502, {
-          error: `RobotEvents could not be reached: ${e.message}`,
-          hint: 'Check the token, then retry. You can also add the team without official details.',
-          number,
-          season,
-          retryable: true
-        })
+      // A key pasted into this browser is only ever a supplement to the deployment's own key.
+      // Once it goes stale it must not hide a team the server can see: that is exactly how a
+      // real team number ends up reported as "RobotEvents has no team".
+      const serverKey = robotEventsToken()
+      const reachNotes = []
+      let tokenUsed = clientToken ? 'client' : 'server'
+      const readTeams = async (token) => {
+        const json = await new RobotEvents(token).get('/teams', { 'number[]': [number], per_page: 50 })
+        return (json.data || []).filter((t) => normalizeTeam(t.number) === number)
       }
+      try {
+        rows = await readTeams(authToken)
+      } catch (e) {
+        if (!clientToken || !serverKey) {
+          return sendJson(res, 502, {
+            error: `RobotEvents could not be reached: ${e.message}`,
+            hint: 'Check the token, then retry. You can also add the team without official details.',
+            number,
+            season,
+            retryable: true
+          })
+        }
+        rows = []
+      }
+      if (!rows.length && clientToken && serverKey && clientToken !== serverKey) {
+        try {
+          const serverRows = await readTeams(serverKey)
+          if (serverRows.length) {
+            rows = serverRows
+            tokenUsed = 'server'
+            reachNotes.push('the RobotEvents key saved in this browser found nothing, so the deployment’s own key was used instead')
+          }
+        } catch {
+          /* the client result stands; the 404 below is then honest about it */
+        }
+      }
+      const readToken = tokenUsed === 'server' ? serverKey || authToken : authToken
       if (!rows.length) {
         return sendJson(res, 404, {
           error: `RobotEvents has no team ${number}`,
-          hint: 'Check the number and letter suffix. A team that has not registered for this season can still exist — that is different from an unknown number.',
+          hint: 'Check the number and letter suffix. A team that has not registered for this season can still exist — that is different from an unknown number. If a key was pasted into this browser, check it in Settings.',
           number,
           season
         })
@@ -252,7 +277,7 @@ export async function handleApi(req, res, url) {
       const primary = candidates[0]
       let schedule = null
       try {
-        const events = await new RobotEvents(authToken).eventsForTeam(primary.id ?? number, season.id)
+        const events = await new RobotEvents(readToken).eventsForTeam(primary.id ?? number, season.id)
         const now = Date.now()
         const inScope = events.filter((e) => !seasonMismatch(season, { seasonId: e.season?.id, seasonName: e.season?.name, start: e.start }))
         const upcoming = inScope
@@ -274,9 +299,10 @@ export async function handleApi(req, res, url) {
       return sendJson(res, 200, {
         number,
         season,
+        tokenSource: tokenUsed,
         candidates: candidates.map((c, i) => (i === 0 ? { ...c, schedule } : c)),
         seasonStatus: schedule?.total ? 'active' : 'none',
-        notes: schedule?.error ? [`the season schedule could not be read: ${schedule.error}`] : []
+        notes: [...reachNotes, ...(schedule?.error ? [`the season schedule could not be read: ${schedule.error}`] : [])]
       })
     }
 

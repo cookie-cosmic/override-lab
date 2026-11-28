@@ -8,6 +8,7 @@ import Simulation from './views/Simulation.jsx'
 import Testing from './views/Testing.jsx'
 import Rules from './views/Rules.jsx'
 import Settings from './views/Settings.jsx'
+import DataPage from './views/DataPage.jsx'
 import Chapter from './views/Chapter.jsx'
 import Owner, { OwnerViewTeam } from './views/Owner.jsx'
 import PublicTeam from './views/PublicTeam.jsx'
@@ -21,6 +22,7 @@ import TeamSwitcher from './components/TeamSwitcher.jsx'
 import { TeamProvider, useTeam } from './team/TeamContext.jsx'
 import { AccessProvider, useAccess } from './access/AccessContext.jsx'
 import { navigate, parseHash } from './router.js'
+import ErrorBoundary from './components/ErrorBoundary.jsx'
 import { THEMES, useTheme } from './theme.js'
 
 // Six primary destinations plus Settings. Everything else is a tab inside one of them.
@@ -42,6 +44,7 @@ const TITLES = {
   development: 'Development',
   rules: 'Rules & Q&A',
   settings: 'Settings',
+  data: 'Data & events',
   chapter: 'Chapter',
   'chapter-login': 'Chapter sign-in',
   'team-login': 'Team sign-in',
@@ -83,7 +86,7 @@ const LEGACY = {
   sim: () => 'simulation?tab=match',
   testing: () => 'development',
   autonomous: () => 'development',
-  data: () => 'settings?tab=data',
+  data: () => 'data',
   // Public destinations remain reachable from a signed-in session.
   competitions: () => 'match-day',
   teams: () => 'settings?tab=access',
@@ -206,7 +209,7 @@ function Shell() {
 
   const sku =
     eventParam ||
-    (['match-day', 'intelligence', 'simulation'].includes(view) ? route.segs[1] || storedEvent.sku : null) ||
+    (['match-day', 'intelligence', 'simulation', 'data'].includes(view) ? route.segs[1] || storedEvent.sku : null) ||
     null
 
   // Legacy routes from the old 21-link navigation land on their new workspace.
@@ -234,6 +237,17 @@ function Shell() {
   const go = (path) => {
     setDrawer(false)
     navigate(path)
+  }
+
+  // Data & events used to land on a removed "overview" page after an import. Whatever the
+  // import returned, the useful next step is the dashboard with that tournament selected.
+  const dataGo = (path) => {
+    const match = String(path || '').match(/^overview\/(.+)$/)
+    if (match) {
+      go(`home?event=${encodeURIComponent(match[1])}`)
+      return
+    }
+    go(path || 'home')
   }
 
   // Which experience this device is in. Navigation, page chrome and available routes follow it.
@@ -301,6 +315,7 @@ function Shell() {
           <ThemeMenu />
         </PublicHeader>
         <main className="content page-enter" id="main-content" key={view}>
+          <ErrorBoundary>
           {view === 'home' && <PublicHome />}
           {view === 'teams' && <PublicTeams query={route.q} />}
           {view === 'competitions' && <PublicCompetitions />}
@@ -334,6 +349,7 @@ function Shell() {
               <Btn variant="primary" onClick={() => go('home')}>Back to the homepage</Btn>
             </div>
           )}
+          </ErrorBoundary>
         </main>
         <PublicFooter />
         <CommandPalette open={palette} onClose={() => setPalette(false)} events={events} />
@@ -417,6 +433,7 @@ function Shell() {
             <div className="nav-group">
               <div className="nav-label">Access</div>
               <NavLink item={{ id: 'owner', label: 'Owner', icon: 'settings' }} active={view === 'owner'} collapsed={collapsed} onClick={go} />
+              <NavLink item={{ id: 'data', label: 'Data & events', icon: 'clipboard' }} active={view === 'data'} collapsed={collapsed} onClick={go} />
             </div>
           )}
         </nav>
@@ -468,6 +485,7 @@ function Shell() {
         </header>
 
         <main className="content page-enter" id="main-content" key={view}>
+          <ErrorBoundary>
           {view === 'home' && (isChapter && !isTeam ? <Chapter query={route.q} /> : <Home query={route.q} />)}
           {view === 'chapter-login' && <ChapterLogin />}
           {view === 'team-login' && <TeamLogin query={route.q} />}
@@ -478,6 +496,7 @@ function Shell() {
           {view === 'development' && <Testing />}
           {view === 'rules' && <Rules />}
           {view === 'settings' && <Settings query={route.q} />}
+          {view === 'data' && <DataPage sku={sku} navigate={dataGo} />}
           {view === 'chapter' && <Chapter query={route.q} />}
           {view === 'owner' && <Owner />}
           {view === 'view' && <OwnerViewTeam team={route.segs[1]} />}
@@ -487,6 +506,7 @@ function Shell() {
               That page no longer exists. <button type="button" className="link" onClick={() => go('home')}>Go to Home</button>.
             </Empty>
           )}
+          </ErrorBoundary>
         </main>
 
         {mode !== 'chapter' && (<nav className="mobile-bar" aria-label="Primary mobile navigation">

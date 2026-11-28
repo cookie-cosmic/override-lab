@@ -13,18 +13,29 @@ const enc = encodeURIComponent
 export function useWorkspace(collection, event = null) {
   const [state, setState] = useState({ records: [], loading: true, error: null })
 
-  const load = useCallback(async () => {
-    setState((s) => ({ ...s, loading: true, error: null }))
+  const load = useCallback(async ({ quiet = false } = {}) => {
+    if (!quiet) setState((s) => ({ ...s, loading: true, error: null }))
     try {
       const out = await api(`/api/workspace/${collection}${event ? `?event=${enc(event)}` : ''}`)
       setState({ records: out.records || [], loading: false, error: null })
     } catch (e) {
-      setState({ records: [], loading: false, error: e.message })
+      // A background refresh that fails must not wipe what is already on screen.
+      if (!quiet) setState({ records: [], loading: false, error: e.message })
     }
   }, [collection, event])
 
   useEffect(() => {
     load()
+  }, [load])
+
+  // Team records are shared: every device signed in to this team writes to the same rows. A
+  // quiet poll is what makes one member's change appear on the others' devices without anyone
+  // pressing reload in the middle of a competition day.
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') load({ quiet: true })
+    }, 12000)
+    return () => clearInterval(id)
   }, [load])
 
   const add = useCallback(

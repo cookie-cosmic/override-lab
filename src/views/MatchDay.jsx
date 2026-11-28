@@ -273,5 +273,15 @@ function NextUp({ insight, upcoming, workspaceReady, sku, can, go, team }) {
     )
   }
 
-  return null
+  // Nothing selected and nothing scheduled is not an error, but this used to render nothing at
+  // all: on a dark theme that reads as a black screen. Say what to do instead.
+  return (
+    <Empty>
+      No tournament is open yet. Import one in <strong>Data &amp; events</strong>, or choose a tournament in the header, and
+      the match-day plan, schedule and briefings appear here.
+      <div className="row" style={{ marginTop: 10 }}>
+        <Btn size="sm" variant="primary" onClick={() => go('data')}>Import a tournament</Btn>
+      </div>
+    </Empty>
+  )
 }

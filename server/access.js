@@ -706,6 +706,10 @@ export async function resolveAccess(req) {
       return { ...base, kind: 'chapter', features: ['chapter'], team: null, teamUnavailable: row.team_number }
     }
     if (!(await seasonActive(null))) return { ...anonymous, reason: 'season_expired' }
+    // A team opened from its chapter is a device using that workspace, so the chapter's own
+    // record of the team has to show it was used. Without this the owner's team list showed a
+    // team that had signed in as never seen.
+    run('UPDATE team_access SET last_seen_at=? WHERE team_number=?', nowIso(), row.team_number)
     return {
       ...base,
       kind: 'team',

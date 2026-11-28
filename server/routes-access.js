@@ -261,7 +261,9 @@ export async function handleAccess(req, res, url, parts, q, method, access) {
       })
     }
 
-    if (seg.length === 2 && method === 'PATCH') {
+    // PUT and PATCH are both accepted: the client's save helper speaks PUT, and a method
+    // mismatch here used to surface as "not found" for an action that plainly exists.
+    if (seg.length === 2 && (method === 'PATCH' || method === 'PUT')) {
       requireOwner(access)
       return sendJson(res, 200, { chapter: updateChapter(chapter.id, await body(req)) })
     }
@@ -327,7 +329,9 @@ export async function handleAccess(req, res, url, parts, q, method, access) {
       revokeTeamSessions(number)
       return sendJson(res, 200, { revoked: true, team: number })
     }
-    if (seg.length === 2 && method === 'PATCH') {
+    // PUT and PATCH are both accepted: the owner console saves features with PUT, and a method
+    // mismatch here surfaced as "Could not save features: not found".
+    if (seg.length === 2 && (method === 'PATCH' || method === 'PUT')) {
       const b = await body(req)
       let team = getTeamAccess(number)
       if (!team) return sendJson(res, 404, { error: 'unknown team workspace' })
@@ -490,7 +494,7 @@ export async function handleWorkspace(req, res, url, parts, q, method, access) {
     const b = await body(req)
     return sendJson(res, 200, { record: create(team, collection, b) })
   }
-  if (seg[1] && method === 'PATCH') {
+  if (seg[1] && (method === 'PATCH' || method === 'PUT')) {
     return sendJson(res, 200, { record: update(team, collection, seg[1], await body(req)) })
   }
   if (seg[1] && method === 'DELETE') {
