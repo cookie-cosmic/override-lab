@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { endpoints, useApi } from '../api.js'
 import { useAccess } from '../access/AccessContext.jsx'
 import { AccessForm } from './AccessPanel.jsx'
@@ -274,11 +274,11 @@ export function PublicHome() {
           <h3>Competitions</h3>
           <p>Tournaments on the current season calendar, with dates and official results.</p>
         </a>
-        <div className="feature-card is-static">
-          <span className="fc-icon"><Icon name="zap" size={19} /></span>
-          <h3>Robot Skills</h3>
-          <p>Driver and programming skills runs count toward a team&apos;s official season record. Skills detail is not part of the public team page.</p>
-        </div>
+        <a className="feature-card" href="#/rules">
+          <span className="fc-icon"><Icon name="book" size={19} /></span>
+          <h3>Rules &amp; Q&amp;A</h3>
+          <p>Find the season rules and answers to common competition questions.</p>
+        </a>
       </section>
 
       <section className="chapter-band" id="chapter">
@@ -307,6 +307,12 @@ export function PublicHome() {
 export function PublicTeams({ query }) {
   const [team, setTeam] = useState(query?.get('team') || '')
   const [result, setResult] = useState(query?.get('team') || null)
+
+  useEffect(() => {
+    const requested = query?.get('team') || ''
+    setTeam(requested)
+    setResult(looksLikeTeam(requested) ? teamNumber(requested) : null)
+  }, [query?.get('team')])
 
   return (
     <div className="public-page" style={{ paddingTop: 40 }}>
@@ -355,8 +361,8 @@ export function PublicTeams({ query }) {
 
 /** Public competition calendar. */
 export function PublicCompetitions() {
-  const { data, error, loading } = useApi(endpoints.events())
-  const events = useMemo(() => data?.events || [], [data])
+  const { data, error, loading, reload } = useApi(endpoints.events())
+  const events = useMemo(() => Array.isArray(data?.events) ? data.events : [], [data])
 
   return (
     <div className="public-page" style={{ paddingTop: 40 }}>
@@ -371,7 +377,9 @@ export function PublicCompetitions() {
 
       {loading && <div className="skeleton-block" aria-busy="true">Loading the event calendar…</div>}
       {error && (
-        <div className="note bad">The event calendar is unavailable right now. Public team statistics still work.</div>
+        <div className="note bad" role="alert">
+          The event calendar is unavailable right now. <Btn size="sm" variant="ghost" onClick={reload}>Try again</Btn>
+        </div>
       )}
       {!loading && !error && (
         <div className="card">
