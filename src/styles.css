@@ -471,3 +471,9 @@ table.table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .weak-list { margin: 8px 0 0; padding-left: 16px; font-size: 12px; line-height: 1.5; color: var(--muted); }
 .weak-list li { margin-bottom: 4px; }
 .weak-list strong { color: var(--text); font-weight: 600; }
+
+/* Owner console: the PIN form and the row's buttons each get their own line inside a table
+   cell, so five controls stop wrapping into each other. */
+.actions-cell { display: grid; gap: 6px; min-width: 200px; }
+.actions-cell .row { flex-wrap: nowrap; }
+.actions-cell input { min-width: 0; }

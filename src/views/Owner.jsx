@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useAccess } from '../access/AccessContext.jsx'
 import { api, jdel, jpost, jput, useApi } from '../api.js'
-import { Badge, Btn, Card, Empty, Field, Note, Table } from '../components/ui.jsx'
+import { Badge, Btn, Card, Empty, Field, Note, Stat, Table } from '../components/ui.jsx'
 import Icon from '../components/Icons.jsx'
 import { navigate } from '../router.js'
 
@@ -9,49 +9,110 @@ import { navigate } from '../router.js'
 // typing, and seeing, the code that will actually be issued.
 const sanitiseCode = (v) => String(v).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 32)
 
-/** Read-only inspection of any team's private workspace, without that team's PIN. */
+/**
+ * Review of any team's private workspace, without that team's PIN. It is a page of the same
+ * shape as the team's own tools — counts, features, then one table per collection — rather than
+ * a bare list of ids, and it is read-only on purpose.
+ */
+const recordTitle = (r) => r.title || r.label || r.name || r.question || r.kind || r.id
+const recordDetail = (r) => {
+  if (Array.isArray(r.items)) return `${r.items.filter((i) => i && (i.done || i.checked)).length}/${r.items.length} done`
+  if (Array.isArray(r.entries)) return `${r.entries.length} entries`
+  if (r.matches != null) return `${r.matches} matches`
+  return r.status || r.priority || r.result || r.outcome || r.note || '—'
+}
+
 export function OwnerViewTeam({ team }) {
   const { isOwner } = useAccess()
-  const { data, error, loading } = useApi(isOwner && team ? `/api/workspace/all?team=${encodeURIComponent(team)}` : null)
+  const { data, error, loading, reload } = useApi(isOwner && team ? `/api/workspace/all?team=${encodeURIComponent(team)}` : null)
   const access = useApi(isOwner && team ? `/api/access/teams/${encodeURIComponent(team)}` : null)
   if (!isOwner) return <Note tone="bad">Owner authorization required.</Note>
-  if (!team) return <Empty>Choose a team to inspect.</Empty>
+  if (!team) return <Empty>Open a team from the owner console to review it.</Empty>
   if (loading) return <div className="skeleton-block" aria-busy="true">Loading {team}&apos;s workspace…</div>
   if (error) return <Note tone="bad">{error}</Note>
+
   const collections = data?.collections || {}
+  const names = Object.keys(collections)
+  const total = names.reduce((n, key) => n + (collections[key]?.length || 0), 0)
+  const catalog = access.data?.catalog || {}
+  const features = access.data?.team?.features || []
+  const status = access.data?.team?.status || 'unknown'
+  const sessions = access.data?.sessions || []
+  const emptyNames = names.filter((name) => !(collections[name] || []).length)
+
   return (
     <div>
       <header className="page-head">
         <div>
-          <div className="eyebrow">Owner inspection</div>
+          <div className="eyebrow">Team review</div>
           <h2 className="mono">{team}</h2>
-          <p className="small dim">Read-only. Editing requires the team&apos;s own workspace or an intentional owner action.</p>
+          <p className="small dim">Read-only. Everything this team has saved, without its PIN; opening it is written to the security log.</p>
         </div>
-        <Badge tone="warn">read-only</Badge>
+        <div className="row" style={{ gap: 6 }}>
+          <Badge tone={['approved', 'issued'].includes(status) ? 'good' : 'warn'}>{status}</Badge>
+          <Badge tone="warn">read-only</Badge>
+          <Btn size="sm" variant="ghost" onClick={reload}>Refresh</Btn>
+        </div>
       </header>
+
+      <div className="grid g4" style={{ marginBottom: 14 }}>
+        <Stat label="Features enabled" value={features.length} sub={`of ${Object.keys(catalog).length || features.length}`} />
+        <Stat label="Saved records" value={total} sub={`${names.length} collections`} />
+        <Stat label="Device sessions" value={sessions.length} sub="issued to this team" />
+        <Stat label="PIN" value={access.data?.team?.hasPin ? 'issued' : 'none'} sub={`workspace ${status}`} />
+      </div>
+
       <Note>
-        Viewing this workspace is an owner action and is written to the security log. It is not a silent impersonation of
-        a team member.
+        This is an owner view of the team&apos;s own records. It is not a silent impersonation: nothing is edited from here, and
+        the team&apos;s workspace is unchanged.
       </Note>
-      <Card title="Enabled features" subtitle={access.data?.team?.status}>
-        <p className="small">{(access.data?.team?.features || []).join(', ') || 'no features enabled'}</p>
+
+      <Card title="Features" subtitle="what the server lets this team use" right={<Btn size="sm" variant="ghost" onClick={() => navigate('owner')}>Back to owner console</Btn>}>
+        {features.length ? (
+          <div className="row wrap" style={{ gap: 5 }}>
+            {features.map((f) => (
+              <span className="chip" key={f}>{catalog[f] || f}</span>
+            ))}
+          </div>
+        ) : (
+          <p className="small dim">No features enabled. Use Features in the owner console to grant tools.</p>
+        )}
       </Card>
-      {Object.entries(collections).map(([name, rows]) => (
-        <Card key={name} title={name} subtitle={`${rows.length} record${rows.length === 1 ? '' : 's'}`} flush>
-          {rows.length ? (
-            <Table head={['Summary', 'Updated']}>
-              {rows.slice(0, 20).map((r) => (
-                <tr key={r.id}>
-                  <td className="small">{r.title || r.label || (r.items ? `${r.items.length} checklist items` : r.question || r.kind || r.id)}</td>
-                  <td className="tiny dim">{r.updatedAt ? new Date(r.updatedAt).toLocaleString() : '—'}</td>
-                </tr>
-              ))}
-            </Table>
-          ) : (
-            <Empty>No records.</Empty>
-          )}
+
+      {names
+        .filter((name) => (collections[name] || []).length)
+        .map((name) => {
+        const rows = collections[name] || []
+        return (
+          <Card key={name} title={name} subtitle={`${rows.length} record${rows.length === 1 ? '' : 's'}`} flush>
+            {rows.length ? (
+              <Table head={['Record', 'Detail', 'Updated']}>
+                {rows.slice(0, 25).map((r) => (
+                  <tr key={r.id}>
+                    <td className="small">{recordTitle(r)}</td>
+                    <td className="tiny dim">{recordDetail(r)}</td>
+                    <td className="tiny dim">{r.updatedAt ? new Date(r.updatedAt).toLocaleString() : '—'}</td>
+                  </tr>
+                ))}
+              </Table>
+            ) : (
+              <Empty>Nothing saved in {name} yet.</Empty>
+            )}
+          </Card>
+        )
+      })}
+
+      {emptyNames.length > 0 && (
+        <Card title="Nothing saved yet" subtitle="collections this team has not used">
+          <div className="row wrap" style={{ gap: 5 }}>
+            {emptyNames.map((name) => (
+              <span className="chip dim" key={name}>{name}</span>
+            ))}
+          </div>
         </Card>
-      ))}
+      )}
+
+      {!names.length && <Empty>This team has not saved anything yet.</Empty>}
     </div>
   )
 }
@@ -219,6 +280,17 @@ export default function Owner() {
     await run(() => api(`/api/access/chapters/${id}`, { method: 'DELETE', headers: { 'x-ol-totp': totp } }), 'Could not delete chapter')
   }
 
+  const saveFeatures = async (features) => {
+    const out = await run(() => jput(`/api/access/teams/${featureDraft.team}`, { features }), 'Could not save features')
+    // Show exactly what the server stored, which is also the confirmation that it saved.
+    if (out?.team) setFeatureDraft({ team: out.team.team, features: out.team.features })
+  }
+
+  const applyPreset = async (preset) => {
+    const out = await run(() => jput(`/api/access/teams/${featureDraft.team}`, { preset }), 'Could not apply preset')
+    if (out?.team) setFeatureDraft({ team: out.team.team, features: out.team.features })
+  }
+
   const issuePin = async (team, chosen) => {
     const out = await run(() => jpost(`/api/access/teams/${team}/pin`, { pin: chosen || null }), 'Could not issue PIN')
     if (!out) return
@@ -313,40 +385,51 @@ export default function Owner() {
 
           {chapterList.map((c) => (
             <Card key={c.id} title={c.name} subtitle={`${c.teams.length} team${c.teams.length === 1 ? '' : 's'} · ${c.status}`} right={<Badge tone={c.hasCode ? 'good' : 'warn'}>{c.hasCode ? 'code issued' : 'no code'}</Badge>}>
-              <div className="row wrap" style={{ gap: 8, marginBottom: 6 }}>
-                <input
-                  value={codeDraft[c.id] || ''}
-                  onChange={(e) => setCodeDraft({ ...codeDraft, [c.id]: sanitiseCode(e.target.value) })}
-                  placeholder="your access code"
-                  aria-label={`Access code for ${c.name}`}
-                  autoComplete="off"
-                  spellCheck={false}
-                  style={{ maxWidth: 190 }}
-                />
-                <Btn size="sm" onClick={() => issueCode(c.id, codeDraft[c.id], c.name)} disabled={busy}>
-                  {c.hasCode ? 'Set code' : 'Issue code'}
-                </Btn>
-                <input
-                  value={adminDraft[c.id] || ''}
-                  onChange={(e) => setAdminDraft({ ...adminDraft, [c.id]: sanitiseCode(e.target.value) })}
-                  placeholder="your admin password"
-                  aria-label={`Administrator password for ${c.name}`}
-                  autoComplete="off"
-                  spellCheck={false}
-                  style={{ maxWidth: 190 }}
-                />
-                <Btn size="sm" variant="ghost" onClick={() => issueAdminPassword(c.id, adminDraft[c.id], c.name)} disabled={busy}>
-                  {c.hasAdminPassword ? 'Set admin password' : 'Issue admin password'}
-                </Btn>
-                <Btn size="sm" variant="ghost" onClick={() => deleteChapter(c.id, c.name)} disabled={busy}>Delete chapter</Btn>
+              <div className="form-grid" style={{ marginBottom: 10 }}>
+                <Field
+                  label={c.hasCode ? 'Change the access code' : 'Set the access code'}
+                  hint="Issued exactly as typed. Leave it blank to have one generated."
+                >
+                  <div className="row" style={{ gap: 6 }}>
+                    <input
+                      value={codeDraft[c.id] || ''}
+                      onChange={(e) => setCodeDraft({ ...codeDraft, [c.id]: sanitiseCode(e.target.value) })}
+                      placeholder={c.codeHint ? `current ends ${c.codeHint}` : 'COPPELL26'}
+                      aria-label={`Access code for ${c.name}`}
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                    <Btn size="sm" onClick={() => issueCode(c.id, codeDraft[c.id], c.name)} disabled={busy}>
+                      {c.hasCode ? 'Set code' : 'Issue code'}
+                    </Btn>
+                  </div>
+                </Field>
+                <Field
+                  label={c.hasAdminPassword ? 'Change the admin password' : 'Set the admin password'}
+                  hint="Elevates a chapter device. It is not a team code."
+                >
+                  <div className="row" style={{ gap: 6 }}>
+                    <input
+                      value={adminDraft[c.id] || ''}
+                      onChange={(e) => setAdminDraft({ ...adminDraft, [c.id]: sanitiseCode(e.target.value) })}
+                      placeholder="blank to generate"
+                      aria-label={`Administrator password for ${c.name}`}
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                    <Btn size="sm" variant="ghost" onClick={() => issueAdminPassword(c.id, adminDraft[c.id], c.name)} disabled={busy}>
+                      {c.hasAdminPassword ? 'Set password' : 'Issue password'}
+                    </Btn>
+                  </div>
+                </Field>
+              </div>
+              <div className="row wrap" style={{ gap: 8, justifyContent: 'space-between', alignItems: 'center' }}>
                 <span className="tiny dim">
+                  {c.hasCode ? `access code issued${c.codeHint ? ` (ends ${c.codeHint})` : ''} · ` : 'no access code yet · '}
                   {c.expiresAt ? `expires ${new Date(c.expiresAt).toLocaleDateString()}` : 'expiry follows the season'}
                 </span>
+                <Btn size="sm" variant="ghost" onClick={() => deleteChapter(c.id, c.name)} disabled={busy}>Delete chapter</Btn>
               </div>
-              <p className="tiny dim" style={{ marginTop: 0 }}>
-                Code and password are issued exactly as you type them; leave either blank to have one generated.
-                {c.codeHint ? ` The current code ends in ${c.codeHint}.` : ''}
-              </p>
 
               <div className="row wrap" style={{ gap: 6, marginBottom: 8 }}>
                 {c.teams.map((t) => (
@@ -428,31 +511,47 @@ export default function Owner() {
             <Table head={['Team', 'Status', 'Features', 'PIN', 'Actions']}>
               {teamList.map((t) => (
                 <tr key={t.team}>
-                  <td className="mono">{t.team}</td>
+                  <td>
+                    <button type="button" className="link mono" onClick={() => navigate(`view/${t.team}`)} title={`Review ${t.team}`}>
+                      {t.team}
+                    </button>
+                  </td>
                   <td><Badge tone={['approved', 'issued'].includes(t.status) ? 'good' : t.status === 'pending' ? 'warn' : 'bad'}>{t.status}</Badge></td>
-                  <td className="tiny">{t.features.length ? t.features.join(', ') : '—'}</td>
+                  <td className="tiny" title={t.features.map((f) => catalog[f] || f).join(', ')}>
+                    {t.features.length
+                      ? `${t.features.slice(0, 2).map((f) => catalog[f] || f).join(', ')}${
+                          t.features.length > 2 ? ` +${t.features.length - 2}` : ''
+                        }`
+                      : '—'}
+                  </td>
                   <td>{t.hasPin ? 'issued' : '—'}</td>
                   <td>
-                    <div className="row" style={{ gap: 4 }}>
-                      <input
-                        value={pinDraft[t.team] || ''}
-                        onChange={(e) => setPinDraft({ ...pinDraft, [t.team]: sanitiseCode(e.target.value) })}
-                        placeholder="your PIN"
-                        aria-label={`PIN for ${t.team}`}
-                        autoComplete="off"
-                        spellCheck={false}
-                        style={{ width: 104 }}
-                      />
-                      <Btn size="sm" variant="ghost" onClick={() => issuePin(t.team, pinDraft[t.team])} disabled={busy}>{t.hasPin ? 'Set PIN' : 'Issue PIN'}</Btn>
-                      <Btn
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setFeatureDraft({ team: t.team, features: t.features })}
-                      >
-                        Features
-                      </Btn>
-                      <Btn size="sm" variant="ghost" onClick={() => run(() => jpost(`/api/access/teams/${t.team}/revoke`, {}), 'Could not revoke')}>Revoke devices</Btn>
-                      <Btn size="sm" variant="ghost" onClick={() => navigate(`view/${t.team}`)}>View as</Btn>
+                    <div className="actions-cell">
+                      <div className="row" style={{ gap: 4 }}>
+                        <input
+                          value={pinDraft[t.team] || ''}
+                          onChange={(e) => setPinDraft({ ...pinDraft, [t.team]: sanitiseCode(e.target.value) })}
+                          placeholder="PIN"
+                          aria-label={`PIN for ${t.team}`}
+                          autoComplete="off"
+                          spellCheck={false}
+                          style={{ width: 92 }}
+                        />
+                        <Btn size="sm" variant="ghost" onClick={() => issuePin(t.team, pinDraft[t.team])} disabled={busy}>
+                          {t.hasPin ? 'Set PIN' : 'Issue PIN'}
+                        </Btn>
+                      </div>
+                      <div className="row" style={{ gap: 4 }}>
+                        <Btn
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setFeatureDraft({ team: t.team, features: t.features })}
+                        >
+                          Features
+                        </Btn>
+                        <Btn size="sm" variant="ghost" onClick={() => navigate(`view/${t.team}`)}>Review team</Btn>
+                        <Btn size="sm" variant="ghost" onClick={() => run(() => jpost(`/api/access/teams/${t.team}/revoke`, {}), 'Could not revoke')}>Revoke</Btn>
+                      </div>
                     </div>
                   </td>
                 </tr>
@@ -467,7 +566,10 @@ export default function Owner() {
           </Card>
 
           {featureDraft.team && (
-            <Card title={`Features for ${featureDraft.team}`} subtitle="the server refuses a disabled feature, not just its link">
+            <Card
+              title={`Features for ${featureDraft.team}`}
+              subtitle={`${featureDraft.features.length} of ${Object.keys(catalog).length} enabled · the server refuses a disabled feature, not just its link`}
+            >
               <div className="feature-toggles">
                 {Object.entries(catalog).map(([key, label]) => (
                   <label className="inline-check" key={key}>
@@ -485,21 +587,19 @@ export default function Owner() {
                   </label>
                 ))}
               </div>
-              <div className="row" style={{ gap: 6, marginTop: 8 }}>
+              <div className="row wrap" style={{ gap: 6, marginTop: 8 }}>
+                <Btn size="sm" variant="primary" onClick={() => saveFeatures(featureDraft.features)}>Save features</Btn>
                 <Btn
                   size="sm"
-                  variant="primary"
-                  onClick={() => run(() => jput(`/api/access/teams/${featureDraft.team}`, { features: featureDraft.features }), 'Could not save features')}
+                  onClick={() => setFeatureDraft((prev) => ({ ...prev, features: Object.keys(catalog) }))}
                 >
-                  Save features
+                  Select all
+                </Btn>
+                <Btn size="sm" variant="ghost" onClick={() => setFeatureDraft((prev) => ({ ...prev, features: [] }))}>
+                  Clear
                 </Btn>
                 {PRESETS.map(([id, label]) => (
-                  <Btn
-                    key={id}
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => run(() => jput(`/api/access/teams/${featureDraft.team}`, { preset: id }), 'Could not apply preset')}
-                  >
+                  <Btn key={id} size="sm" variant="ghost" onClick={() => applyPreset(id)}>
                     {label}
                   </Btn>
                 ))}

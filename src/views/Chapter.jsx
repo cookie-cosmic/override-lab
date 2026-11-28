@@ -84,8 +84,8 @@ function TeamCard({ team, open, onOpen, onRequest, requesting, index = 0 }) {
       )}
 
       <div className="team-actions">
-        <Btn size="sm" variant="ghost" onClick={() => navigate(`teams?team=${team.team}`)}>
-          View Statistics
+        <Btn size="sm" variant="ghost" onClick={() => navigate(`public/${team.team}`)}>
+          View statistics
         </Btn>
         {available ? (
           <Btn size="sm" variant="primary" onClick={onOpen}>

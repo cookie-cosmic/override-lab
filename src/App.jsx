@@ -50,7 +50,7 @@ const TITLES = {
   'team-login': 'Team sign-in',
   'chapter-admin': 'Chapter administration',
   owner: 'Owner Control Center',
-  view: 'Workspace inspection',
+  view: 'Team review',
   public: 'Public statistics',
   welcome: 'Override Lab'
 }
