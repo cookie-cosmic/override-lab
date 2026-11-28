@@ -3,7 +3,13 @@ import { useCallback, useEffect, useState } from 'react'
 // The UI can be served from a different origin than the API: Firebase Hosting carries the
 // static build while the Node server answers /api elsewhere. Same-origin builds leave this
 // empty, so those requests stay relative and unchanged.
-const API_BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/+$/, '')
+// Firebase Hosting only serves files, so a build published there has no /api of its own and
+// must call the Node server directly. The deployment hostname that does run the server is the
+// default for that case; same-origin hosts (the Node server itself, Vite's dev proxy) stay
+// relative, and VITE_API_BASE still overrides everything.
+const STATIC_HOST = /(^|\.)(web\.app|firebaseapp\.com)$/i.test(typeof location === 'undefined' ? '' : location.hostname)
+const FALLBACK_API = 'https://override-lab.onrender.com'
+const API_BASE = (import.meta.env.VITE_API_BASE || (STATIC_HOST ? FALLBACK_API : '')).replace(/\/+$/, '')
 
 // A key the user pasted themselves. It stays in this browser and rides along as a header on
 // every request, so a deployment whose own token is missing or rejected still works.
