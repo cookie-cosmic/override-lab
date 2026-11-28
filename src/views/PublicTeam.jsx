@@ -1,6 +1,6 @@
 import React from 'react'
 import { endpoints, fmt, pct, useApi } from '../api.js'
-import { Badge, Btn, Card, Empty, Stat, Table } from '../components/ui.jsx'
+import { Badge, Btn, Card, Empty, Note, Stat, Table } from '../components/ui.jsx'
 import { navigate } from '../router.js'
 
 /**
