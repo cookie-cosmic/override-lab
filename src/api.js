@@ -123,19 +123,19 @@ export const endpoints = {
 }
 
 export function useApi(path, deps = []) {
-  const [state, setState] = useState({ data: null, error: null, loading: Boolean(path) })
+  const [state, setState] = useState({ path, data: null, error: null, loading: Boolean(path) })
   const [nonce, setNonce] = useState(0)
 
   useEffect(() => {
     if (!path) {
-      setState({ data: null, error: null, loading: false })
+      setState({ path, data: null, error: null, loading: false })
       return
     }
     let alive = true
-    setState((s) => ({ ...s, loading: true, error: null }))
+    setState((s) => ({ path, data: s.path === path ? s.data : null, loading: true, error: null }))
     api(path)
-      .then((data) => alive && setState({ data, error: null, loading: false }))
-      .catch((error) => alive && setState({ data: null, error: error.message, loading: false }))
+      .then((data) => alive && setState({ path, data, error: null, loading: false }))
+      .catch((error) => alive && setState({ path, data: null, error: error.message, loading: false }))
     return () => {
       alive = false
     }
@@ -160,7 +160,7 @@ export function useApi(path, deps = []) {
     }
   }, [path])
 
-  return { ...state, reload }
+  return { ...(state.path === path ? state : { data: null, error: null, loading: Boolean(path) }), reload }
 }
 
 export const fmt = (v, d = 1) => {

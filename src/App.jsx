@@ -38,6 +38,8 @@ const SETTINGS = { id: 'settings', label: 'Settings', icon: 'settings' }
 
 const TITLES = {
   home: 'Home',
+  teams: 'Team statistics',
+  competitions: 'Competitions',
   'match-day': 'Match Day',
   intelligence: 'Intelligence',
   simulation: 'Simulation',
@@ -197,7 +199,7 @@ function Shell() {
   }, [isTeam, access.team])
 
   const { data: eventsData, loading: eventsLoading } = useApi(endpoints.events())
-  const events = eventsData?.events || []
+  const events = Array.isArray(eventsData?.events) ? eventsData.events : []
   const [evicted, setEvicted] = useState(false)
 
   const rawView = route.segs[0]
@@ -315,7 +317,7 @@ function Shell() {
           <ThemeMenu />
         </PublicHeader>
         <main className="content page-enter" id="main-content" key={view}>
-          <ErrorBoundary>
+          <ErrorBoundary key={`${view}:${route.segs.join('/')}:${route.q.toString()}`}>
           {view === 'home' && <PublicHome />}
           {view === 'teams' && <PublicTeams query={route.q} />}
           {view === 'competitions' && <PublicCompetitions />}
@@ -485,8 +487,10 @@ function Shell() {
         </header>
 
         <main className="content page-enter" id="main-content" key={view}>
-          <ErrorBoundary>
+          <ErrorBoundary key={`${view}:${route.segs.join('/')}:${route.q.toString()}`}>
           {view === 'home' && (isChapter && !isTeam ? <Chapter query={route.q} /> : <Home query={route.q} />)}
+          {view === 'teams' && <PublicTeams query={route.q} />}
+          {view === 'competitions' && <PublicCompetitions />}
           {view === 'chapter-login' && <ChapterLogin />}
           {view === 'team-login' && <TeamLogin query={route.q} />}
           {view === 'chapter-admin' && <ChapterAdmin />}
