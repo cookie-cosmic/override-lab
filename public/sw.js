@@ -1,59 +1,27 @@
-// Offline shell only.
-//
-// The API is never cached: private team data, scouting notes and access responses must not sit
-// in a shared cache. Caching the shell is what lets the app open in a pit with no signal.
-const CACHE = 'override-lab-shell-v1'
-const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg']
-
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting())
-  )
-})
+// Keep notification clicks, but never cache HTML or bundled assets. Vite replaces hashed
+// assets on deployment, so a cached shell can otherwise point at files that no longer exist.
+self.addEventListener('install', () => self.skipWaiting())
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((key) => key.startsWith('override-lab-shell-')).map((key) => caches.delete(key))))
+      .then(() => self.clients.claim())
   )
 })
 
 self.addEventListener('fetch', (event) => {
-  const { request } = event
+  const request = event.request
+  if (request.method !== 'GET' || request.mode !== 'navigate') return
   const url = new URL(request.url)
+  if (url.origin !== self.location.origin) return
 
-  // Never intercept the API, never cache anything that could be private.
-  if (url.pathname.startsWith('/api/') || request.method !== 'GET' || url.origin !== self.location.origin) return
-
-  if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then((res) => {
-          const copy = res.clone()
-          caches.open(CACHE).then((c) => c.put('/index.html', copy)).catch(() => {})
-          return res
-        })
-        .catch(() => caches.match('/index.html'))
-    )
-    return
-  }
-
-  event.respondWith(
-    caches.match(request).then(
-      (hit) =>
-        hit ||
-        fetch(request).then((res) => {
-          if (res.ok && /\.(js|css|svg|png|woff2?)$/.test(url.pathname)) {
-            const copy = res.clone()
-            caches.open(CACHE).then((c) => c.put(request, copy)).catch(() => {})
-          }
-          return res
-        })
-    )
-  )
+  event.respondWith(fetch(request).catch(() => new Response(
+    '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Override Lab is offline</title><body style="font:16px system-ui;background:#0b0f16;color:#f3f6fc;max-width:34rem;margin:15vh auto;padding:1rem"><h1>You are offline</h1><p>Reconnect to load Override Lab and your latest team data.</p><button onclick="location.reload()" style="padding:10px 18px">Try again</button></body></html>',
+    { status: 503, headers: { 'content-type': 'text/html; charset=utf-8' } }
+  )))
 })
 
-// Local reminders while the app is installed. These are delivered by this device only; they are
-// not a claim that a server push was sent.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   event.waitUntil(self.clients.matchAll({ type: 'window' }).then((list) => (list.length ? list[0].focus() : self.clients.openWindow('/#/match-day?tab=schedule'))))
