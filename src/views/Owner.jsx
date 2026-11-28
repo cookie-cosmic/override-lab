@@ -5,6 +5,10 @@ import { Badge, Btn, Card, Empty, Field, Note, Table } from '../components/ui.js
 import Icon from '../components/Icons.jsx'
 import { navigate } from '../router.js'
 
+// The server normalises a code exactly as a login does. Mirroring that here means the owner is
+// typing, and seeing, the code that will actually be issued.
+const sanitiseCode = (v) => String(v).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 32)
+
 /** Read-only inspection of any team's private workspace, without that team's PIN. */
 export function OwnerViewTeam({ team }) {
   const { isOwner } = useAccess()
@@ -118,6 +122,11 @@ export default function Owner() {
   const [chapterName, setChapterName] = useState('')
   const [chapterSeason, setChapterSeason] = useState('2026–2027 Override')
   const [chapterExpiry, setChapterExpiry] = useState('')
+  const [chapterCode, setChapterCode] = useState('')
+  // Credentials the owner types instead of accepting a generated one, keyed by chapter or team.
+  const [codeDraft, setCodeDraft] = useState({})
+  const [adminDraft, setAdminDraft] = useState({})
+  const [pinDraft, setPinDraft] = useState({})
   const [newTeam, setNewTeam] = useState({ chapter: '', team: '' })
   const [enable, setEnable] = useState({ team: '', chapter: '', preset: 'standard' })
   // Declared before the owner check: a hook after a conditional return breaks React's hook
@@ -159,26 +168,46 @@ export default function Owner() {
 
   const createChapter = async (e) => {
     e.preventDefault()
-    await run(
+    const out = await run(
       () =>
         jpost('/api/access/chapters', {
           name: chapterName,
           season: chapterSeason,
-          expiresAt: chapterExpiry || null
+          expiresAt: chapterExpiry || null,
+          code: chapterCode || null
         }),
       'Could not create chapter'
     )
     setChapterName('')
+    setChapterCode('')
+    if (out?.code) {
+      setReveal({
+        label: `Access code for ${out.chapter?.name || 'the new chapter'}`,
+        value: out.code,
+        notice: 'Give this to the chapter coordinator through a private channel.'
+      })
+    }
   }
 
-  const issueCode = async (id) => {
-    const out = await run(() => jpost(`/api/access/chapters/${id}/code`, {}), 'Could not issue code')
-    if (out) setReveal({ label: 'Chapter access code', value: out.code, notice: 'Give this to the chapter coordinator through a private channel.' })
+  const issueCode = async (id, chosen, name) => {
+    const out = await run(() => jpost(`/api/access/chapters/${id}/code`, { code: chosen || null }), 'Could not issue code')
+    if (!out) return
+    setCodeDraft((drafts) => ({ ...drafts, [id]: '' }))
+    setReveal({ label: `Access code for ${name || 'chapter'}`, value: out.code, notice: 'Give this to the chapter coordinator through a private channel.' })
   }
 
-  const issueAdminPassword = async (id) => {
-    const out = await run(() => jpost(`/api/access/chapters/${id}/admin-code`, {}), 'Could not issue administrator password')
-    if (out) setReveal({ label: 'Chapter administrator password', value: out.password, notice: 'Shown once. It elevates a chapter device; it is not a team code.' })
+  const issueAdminPassword = async (id, chosen, name) => {
+    const out = await run(
+      () => jpost(`/api/access/chapters/${id}/admin-code`, { code: chosen || null }),
+      'Could not issue administrator password'
+    )
+    if (!out) return
+    setAdminDraft((drafts) => ({ ...drafts, [id]: '' }))
+    setReveal({
+      label: `Administrator password for ${name || 'chapter'}`,
+      value: out.password,
+      notice: 'Shown once. It elevates a chapter device; it is not a team code.'
+    })
   }
 
   const deleteChapter = async (id, name) => {
@@ -190,9 +219,11 @@ export default function Owner() {
     await run(() => api(`/api/access/chapters/${id}`, { method: 'DELETE', headers: { 'x-ol-totp': totp } }), 'Could not delete chapter')
   }
 
-  const issuePin = async (team) => {
-    const out = await run(() => jpost(`/api/access/teams/${team}/pin`, {}), 'Could not issue PIN')
-    if (out) setReveal({ label: `Team PIN for ${team}`, value: out.pin, notice: 'Shown once and stored only as a hash. Give it to the captain privately.' })
+  const issuePin = async (team, chosen) => {
+    const out = await run(() => jpost(`/api/access/teams/${team}/pin`, { pin: chosen || null }), 'Could not issue PIN')
+    if (!out) return
+    setPinDraft((drafts) => ({ ...drafts, [team]: '' }))
+    setReveal({ label: `Team PIN for ${team}`, value: out.pin, notice: 'Shown once and stored only as a hash. Give it to the captain privately.' })
   }
 
   const chapterList = chapters.data?.chapters || []
@@ -259,6 +290,15 @@ export default function Owner() {
               <Field label="Chapter name">
                 <input value={chapterName} onChange={(e) => setChapterName(e.target.value)} placeholder="Coppell Robotics" required />
               </Field>
+              <Field label="Access code" hint="Optional. Type the code this chapter should use, or leave it blank and issue one later.">
+                <input
+                  value={chapterCode}
+                  onChange={(e) => setChapterCode(sanitiseCode(e.target.value))}
+                  placeholder="COPPELL26"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </Field>
               <Field label="Season">
                 <input value={chapterSeason} onChange={(e) => setChapterSeason(e.target.value)} />
               </Field>
@@ -273,16 +313,40 @@ export default function Owner() {
 
           {chapterList.map((c) => (
             <Card key={c.id} title={c.name} subtitle={`${c.teams.length} team${c.teams.length === 1 ? '' : 's'} · ${c.status}`} right={<Badge tone={c.hasCode ? 'good' : 'warn'}>{c.hasCode ? 'code issued' : 'no code'}</Badge>}>
-              <div className="row wrap" style={{ gap: 8, marginBottom: 8 }}>
-                <Btn size="sm" onClick={() => issueCode(c.id)} disabled={busy}>{c.hasCode ? 'Rotate code' : 'Issue code'}</Btn>
-                <Btn size="sm" variant="ghost" onClick={() => issueAdminPassword(c.id)} disabled={busy}>
-                  {c.hasAdminPassword ? 'Rotate admin password' : 'Issue admin password'}
+              <div className="row wrap" style={{ gap: 8, marginBottom: 6 }}>
+                <input
+                  value={codeDraft[c.id] || ''}
+                  onChange={(e) => setCodeDraft({ ...codeDraft, [c.id]: sanitiseCode(e.target.value) })}
+                  placeholder="your access code"
+                  aria-label={`Access code for ${c.name}`}
+                  autoComplete="off"
+                  spellCheck={false}
+                  style={{ maxWidth: 190 }}
+                />
+                <Btn size="sm" onClick={() => issueCode(c.id, codeDraft[c.id], c.name)} disabled={busy}>
+                  {c.hasCode ? 'Set code' : 'Issue code'}
+                </Btn>
+                <input
+                  value={adminDraft[c.id] || ''}
+                  onChange={(e) => setAdminDraft({ ...adminDraft, [c.id]: sanitiseCode(e.target.value) })}
+                  placeholder="your admin password"
+                  aria-label={`Administrator password for ${c.name}`}
+                  autoComplete="off"
+                  spellCheck={false}
+                  style={{ maxWidth: 190 }}
+                />
+                <Btn size="sm" variant="ghost" onClick={() => issueAdminPassword(c.id, adminDraft[c.id], c.name)} disabled={busy}>
+                  {c.hasAdminPassword ? 'Set admin password' : 'Issue admin password'}
                 </Btn>
                 <Btn size="sm" variant="ghost" onClick={() => deleteChapter(c.id, c.name)} disabled={busy}>Delete chapter</Btn>
                 <span className="tiny dim">
                   {c.expiresAt ? `expires ${new Date(c.expiresAt).toLocaleDateString()}` : 'expiry follows the season'}
                 </span>
               </div>
+              <p className="tiny dim" style={{ marginTop: 0 }}>
+                Code and password are issued exactly as you type them; leave either blank to have one generated.
+                {c.codeHint ? ` The current code ends in ${c.codeHint}.` : ''}
+              </p>
 
               <div className="row wrap" style={{ gap: 6, marginBottom: 8 }}>
                 {c.teams.map((t) => (
@@ -370,7 +434,16 @@ export default function Owner() {
                   <td>{t.hasPin ? 'issued' : '—'}</td>
                   <td>
                     <div className="row" style={{ gap: 4 }}>
-                      <Btn size="sm" variant="ghost" onClick={() => issuePin(t.team)} disabled={busy}>{t.hasPin ? 'Rotate PIN' : 'Issue PIN'}</Btn>
+                      <input
+                        value={pinDraft[t.team] || ''}
+                        onChange={(e) => setPinDraft({ ...pinDraft, [t.team]: sanitiseCode(e.target.value) })}
+                        placeholder="your PIN"
+                        aria-label={`PIN for ${t.team}`}
+                        autoComplete="off"
+                        spellCheck={false}
+                        style={{ width: 104 }}
+                      />
+                      <Btn size="sm" variant="ghost" onClick={() => issuePin(t.team, pinDraft[t.team])} disabled={busy}>{t.hasPin ? 'Set PIN' : 'Issue PIN'}</Btn>
                       <Btn
                         size="sm"
                         variant="ghost"
@@ -385,6 +458,11 @@ export default function Owner() {
                 </tr>
               ))}
             </Table>
+            {teamList.length > 0 && (
+              <p className="tiny dim">
+                A PIN is issued exactly as you type it. Leave the field blank to have one generated.
+              </p>
+            )}
             {!teamList.length && <Empty>No team workspaces configured.</Empty>}
           </Card>
 

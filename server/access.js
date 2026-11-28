@@ -361,16 +361,52 @@ export function deleteChapter(id) {
   return { deleted: id }
 }
 
-/** Issues a new chapter code. The plaintext is returned once and never stored. */
-export function issueChapterCode(id) {
+// ---- codes the owner chooses ---------------------------------------------
+//
+// A generated code is the default, but the owner can type their own for any credential. A
+// chapter types its access code onto paper and reads it out at a meeting, so a code its
+// coordinator chose is a code that gets used. Whatever is typed is normalised exactly the way
+// a login normalises it, which means the code that is issued is the code that opens the door.
+
+const MIN_ISSUED_CODE = 6
+const MAX_ISSUED_CODE = 32
+
+function resolveIssuedCode(chosen, groups = 3) {
+  const typed = clean(chosen)
+  if (!typed) return generateCode(groups)
+  if (typed.length < MIN_ISSUED_CODE) {
+    throw Object.assign(new Error(`a code you choose needs at least ${MIN_ISSUED_CODE} letters or digits`), { status: 400 })
+  }
+  if (typed.length > MAX_ISSUED_CODE) {
+    throw Object.assign(new Error(`keep a code you choose to ${MAX_ISSUED_CODE} characters`), { status: 400 })
+  }
+  return typed
+}
+
+const issuedSource = (chosen) => (clean(chosen) ? 'chosen' : 'generated')
+
+/** Chapter codes are matched by scanning every chapter, so two chapters cannot share one. */
+function chapterCodeInUse(code, exceptId) {
+  const rows = all('SELECT id, code_hash, code_salt FROM chapters WHERE code_hash IS NOT NULL AND id <> ?', exceptId)
+  return rows.some((c) => matches(code, c.code_hash, c.code_salt))
+}
+
+/**
+ * Issues a chapter code, either the one the owner typed or a generated one. The plaintext is
+ * returned once and never stored.
+ */
+export function issueChapterCode(id, { code: chosen = null } = {}) {
   const row = get('SELECT * FROM chapters WHERE id = ?', id)
   if (!row) throw Object.assign(new Error('unknown chapter'), { status: 404 })
-  const code = generateCode(3)
+  const code = resolveIssuedCode(chosen, 3)
+  if (chapterCodeInUse(code, id)) {
+    throw Object.assign(new Error('another chapter already uses that code'), { status: 409 })
+  }
   const { hash, salt } = hashSecret(code)
   run('UPDATE chapters SET code_hash=?, code_salt=?, code_hint=?, updated_at=? WHERE id=?', hash, salt, code.slice(-4), nowIso(), id)
   // Rotating a code invalidates every device that used the old one.
   run('UPDATE device_sessions SET revoked_at = ? WHERE chapter_id = ? AND kind = ? AND revoked_at IS NULL', nowIso(), id, 'chapter')
-  return { code, chapter: getChapter(id) }
+  return { code, source: issuedSource(chosen), chapter: getChapter(id) }
 }
 
 export function assignTeam(chapterId, numberIn) {
@@ -476,19 +512,23 @@ export function setTeamStatus(team, status) {
   return getTeamAccess(team)
 }
 
-/** Issues a fresh PIN. The plaintext is returned once; the database keeps only the hash. */
-export function issueTeamPin(numberIn) {
+/**
+ * Issues a fresh PIN, either the one the owner typed or a generated one. The plaintext is
+ * returned once; the database keeps only the hash. PINs are scoped to a team, so two teams may
+ * choose the same one.
+ */
+export function issueTeamPin(numberIn, { pin: chosen = null } = {}) {
   const team = teamNumber(numberIn)
   const row = get('SELECT * FROM team_access WHERE team_number = ?', team)
   if (!row) throw Object.assign(new Error('enable the team workspace first'), { status: 400 })
-  const pin = generateCode(3)
+  const pin = resolveIssuedCode(chosen, 3)
   const { hash, salt } = hashSecret(pin)
   run('UPDATE team_access SET pin_hash=?, pin_salt=?, status=?, issued_at=?, updated_at=? WHERE team_number=?', hash, salt, 'issued', nowIso(), nowIso(), team)
   // A rotated credential closes every workspace opened with the old one. A chapter session
   // keeps its chapter access and only loses the team binding, so the team must be re-entered.
   dropTeamAccess(team)
-  audit({ action: 'team.pin.issued', team })
-  return { pin, access: getTeamAccess(team) }
+  audit({ action: 'team.pin.issued', team, detail: { source: issuedSource(chosen) } })
+  return { pin, source: issuedSource(chosen), access: getTeamAccess(team) }
 }
 
 /** Ends every team-level authorization for a team without closing its chapter's session. */
@@ -918,17 +958,20 @@ export async function ownerBegin({ code, ip = null }) {
   return { challenge: id, expiresAt: addMinutes(nowIso(), ENTRY_TTL_MINUTES), method: 'totp' }
 }
 
-/** Issues a chapter administrator password. Returned once; stored only as a hash. */
-export function issueChapterAdminPassword(chapterId) {
+/**
+ * Issues a chapter administrator password, either the one the owner typed or a generated one.
+ * Returned once; stored only as a hash.
+ */
+export function issueChapterAdminPassword(chapterId, { code: chosen = null } = {}) {
   const row = get('SELECT * FROM chapters WHERE id = ?', chapterId)
   if (!row) throw Object.assign(new Error('unknown chapter'), { status: 404 })
-  const password = generateCode(3)
+  const password = resolveIssuedCode(chosen, 3)
   const { hash, salt } = hashSecret(password)
   run('UPDATE chapters SET admin_hash=?, admin_salt=?, admin_enabled=1, updated_at=? WHERE id=?', hash, salt, nowIso(), chapterId)
   // Anyone previously elevated has to sign in again with the new password.
   run("UPDATE device_sessions SET elevated=0 WHERE chapter_id=? AND kind='chapter'", chapterId)
-  audit({ actorKind: 'owner', action: 'chapter.admin_password.issued', chapterId })
-  return { password, chapter: getChapter(chapterId) }
+  audit({ actorKind: 'owner', action: 'chapter.admin_password.issued', chapterId, detail: { source: issuedSource(chosen) } })
+  return { password, source: issuedSource(chosen), chapter: getChapter(chapterId) }
 }
 
 /** Elevates a chapter device session after the chapter admin password is entered. */

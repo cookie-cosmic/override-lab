@@ -201,6 +201,13 @@ export async function handleAccess(req, res, url, parts, q, method, access) {
       const b = await body(req)
       const chapter = createChapter({ name: b.name, season: b.season, expiresAt: b.expiresAt, adminEnabled: b.adminEnabled })
       audit({ actorKind: 'owner', action: 'chapter.created', chapterId: chapter.id, detail: { name: chapter.name } })
+      // A code typed here is issued with the chapter in one step. Left blank, no code exists
+      // yet: issuing one stays an explicit action on the chapter card.
+      if (String(b.code || '').trim()) {
+        const issued = issueChapterCode(chapter.id, { code: b.code })
+        audit({ actorKind: 'owner', action: 'chapter.code.issued', chapterId: chapter.id, detail: { source: issued.source } })
+        return sendJson(res, 200, { chapter: getChapter(chapter.id), code: issued.code })
+      }
       return sendJson(res, 200, { chapter })
     }
     return sendJson(res, 405, { error: 'method not allowed' })
@@ -267,13 +274,15 @@ export async function handleAccess(req, res, url, parts, q, method, access) {
     }
     if (seg[2] === 'admin-code' && method === 'POST') {
       requireOwner(access)
-      const out = issueChapterAdminPassword(chapter.id)
+      const b = await body(req)
+      const out = issueChapterAdminPassword(chapter.id, { code: b.code ?? b.password })
       return sendJson(res, 200, { ...out, notice: 'Shown once. Give it only to the chapter administrator; it is stored as a hash.' })
     }
     if (seg[2] === 'code' && method === 'POST') {
       requireOwner(access)
-      const out = issueChapterCode(chapter.id)
-      audit({ actorKind: 'owner', action: 'chapter.code.issued', chapterId: chapter.id })
+      const b = await body(req)
+      const out = issueChapterCode(chapter.id, { code: b.code })
+      audit({ actorKind: 'owner', action: 'chapter.code.issued', chapterId: chapter.id, detail: { source: out.source } })
       return sendJson(res, 200, { ...out, notice: 'This code is shown once. Share it with the chapter coordinator through a private channel.' })
     }
     if (seg[2] === 'teams' && method === 'POST') {
@@ -309,8 +318,9 @@ export async function handleAccess(req, res, url, parts, q, method, access) {
       return sendJson(res, 200, { team: enableTeam(b.chapterId || null, number, { preset: b.preset || 'standard', features: b.features || null }) })
     }
     if (seg[2] === 'pin' && method === 'POST') {
-      const out = issueTeamPin(number)
-      audit({ actorKind: 'owner', action: 'team.pin.issued', team: number })
+      const b = await body(req)
+      const out = issueTeamPin(number, { pin: b.pin ?? b.code })
+      audit({ actorKind: 'owner', action: 'team.pin.issued', team: number, detail: { source: out.source } })
       return sendJson(res, 200, { ...out, notice: 'Shown once. Give it to the team captain privately; it is stored only as a hash.' })
     }
     if (seg[2] === 'revoke' && method === 'POST') {
