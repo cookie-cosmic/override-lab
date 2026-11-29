@@ -1,4 +1,7 @@
 import React from 'react'
+import AutoScouting from './AutoScouting.jsx'
+import MatchAnalysis from './MatchAnalysis.jsx'
+import { RefreshEvent } from './event-data.jsx'
 import { endpoints, useApi } from '../api.js'
 import { Badge, Btn, Empty, Note } from '../components/ui.jsx'
 import Icon from '../components/Icons.jsx'
@@ -16,6 +19,8 @@ import Countdown from '../components/Countdown.jsx'
 
 const VIEWS = [
   { id: 'overview', label: 'Overview' },
+  { id: 'teams', label: 'Teams & scouting', feature: 'scouting' },
+  { id: 'analysis', label: 'Match analysis', feature: 'scouting' },
   { id: 'matches', label: 'Matches' },
   { id: 'rankings', label: 'Rankings' },
   { id: 'skills', label: 'Skills' },
@@ -109,7 +114,9 @@ export default function MatchDay({ query, sku, activeTeam, go, eventName }) {
                   </div>
                 </div>
                 <div className="row" style={{ gap: 6 }}>
-                  <Btn size="sm" variant="ghost" onClick={() => go('match-day')}>All tournaments</Btn>
+                  <Btn size="sm" variant="ghost" onClick={() => go('events')}>All events</Btn>
+                  <Btn size="sm" onClick={() => go(`kiosk?event=${encodeURIComponent(sku)}`)}>Kiosk mode</Btn>
+                  <RefreshEvent sku={sku} onRefresh={() => window.dispatchEvent(new Event('focus'))} />
                 </div>
               </section>
 
@@ -129,6 +136,8 @@ export default function MatchDay({ query, sku, activeTeam, go, eventName }) {
               </nav>
 
               <div className="content-body">
+                {view === 'teams' && <Gate feature="scouting"><AutoScouting sku={sku} team={activeTeam} /></Gate>}
+                {view === 'analysis' && <MatchAnalysis sku={sku} team={activeTeam} />}
                 {view === 'overview' && <Overview sku={sku} navigate={go} />}
                 {view === 'matches' && <Matches sku={sku} navigate={go} matchKey={matchKey} />}
                 {view === 'rankings' && <EventTable sku={sku} mode="rankings" navigate={go} />}

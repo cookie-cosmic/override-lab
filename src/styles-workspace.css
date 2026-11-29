@@ -134,3 +134,12 @@
   .op-form input:not([type='checkbox']), .op-form select { flex: 1 1 100%; }
   .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.scout-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 14px; margin: 18px 0; }
+.scout-cards p { margin: 0; }
+.kiosk-screen { position: fixed; inset: 0; z-index: 100; background: var(--bg, #0b101c); color: var(--text, #f3f6ff); overflow: auto; padding: clamp(16px, 3vw, 48px); }
+.kiosk-screen header { justify-content: space-between; }
+.kiosk-next { padding: 32px 0; text-align: center; }
+.kiosk-next h1 { margin: 12px 0; font-size: clamp(48px, 9vw, 120px); }
+.kiosk-clock { font-size: clamp(24px, 5vw, 72px); font-variant-numeric: tabular-nums; color: var(--accent); }
+@media (max-width: 650px) { .kiosk-screen .grid { grid-template-columns: 1fr; } }

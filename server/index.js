@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url'
 import { handleApi } from './routes.js'
 import { clearTransients, expireTransients } from './db.js'
 import { loadEnv } from './env.js'
+import { db } from './db.js'
+import { persistenceEnabled, persistDurableState, durableApiOperation } from './persistence.js'
 import { ownerStatus } from './access.js'
 
 // Loads ROBOTEVENTS_TOKEN from a local .env when present. Values are never logged or served.
@@ -28,7 +30,7 @@ const HOST = process.env.HOST || '0.0.0.0'
 const CORS_ORIGIN = process.env.CORS_ORIGIN || '*'
 const CORS_HEADERS = {
   'access-control-allow-origin': CORS_ORIGIN,
-  'access-control-allow-methods': 'GET,POST,PUT,DELETE,OPTIONS',
+  'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
   // x-robotevents-token carries a key the user pasted into the UI; it is never stored here.
   // x-ol-session is an opaque, revocable device session; x-ol-totp is a one-time owner code.
   'access-control-allow-headers': 'content-type,x-robotevents-token,x-ol-session,x-ol-totp',
@@ -95,8 +97,8 @@ const MIME = {
 
 // Nothing is pre-loaded. Unsaved events from a previous run are removed on boot, so a
 // crash or a closed tab never leaves half-finished imports behind.
-const stale = clearTransients()
-if (stale.length) console.log(`cleared ${stale.length} unsaved session(s) from the previous run`)
+// Keep opened events available across restarts and links.
+db.exec('UPDATE events SET transient = 0')
 setInterval(() => {
   const expired = expireTransients(45)
   if (expired.length) console.log(`expired unsaved session(s): ${expired.join(', ')}`)
@@ -174,7 +176,29 @@ const server = http.createServer(async (req, res) => {
       return
     }
     res.setHeader('access-control-allow-origin', CORS_ORIGIN)
-    await handleApi(req, res, url)
+    if (!persistenceEnabled()) {
+      await handleApi(req, res, url)
+      return
+    }
+    try {
+      await durableApiOperation(async () => {
+        let status = 200
+        let headers = {}
+        let payload
+        const capture = {
+          writeHead(code, values = {}) { status = code; headers = values },
+          end(value) { payload = value }
+        }
+        await handleApi(req, capture, url)
+        await persistDurableState(db)
+        res.writeHead(status, headers)
+        res.end(payload)
+      })
+    } catch {
+      res.writeHead(503, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ error: 'Durable storage is unavailable. Changes could not be confirmed. Please contact the owner.' }))
+      console.error('[storage] API paused after durable storage failure; restart after checking the database connection')
+    }
     return
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') {

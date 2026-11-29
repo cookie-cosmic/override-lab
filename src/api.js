@@ -69,7 +69,18 @@ export function setApiToken(value) {
   }
 }
 
+let ownerWorkspaceTeam = null
+export function setOwnerWorkspaceTeam(team) {
+  ownerWorkspaceTeam = team || null
+}
+
 export async function api(path, opts = {}) {
+  if (ownerWorkspaceTeam && path.startsWith('/api/workspace/')) {
+    const [pathname, query = ''] = path.split('?')
+    const params = new URLSearchParams(query)
+    if (!params.has('team')) params.set('team', ownerWorkspaceTeam)
+    path = pathname + '?' + params.toString()
+  }
   const token = getApiToken()
   const session = getSession()
   const res = await fetch(API_BASE + path, {

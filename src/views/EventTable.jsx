@@ -8,26 +8,29 @@ import { Card, Empty, ErrorBox, Loading, Table, TeamTag, Note } from '../compone
  */
 export default function EventTable({ sku, mode, navigate }) {
   const { data, loading, error, reload } = useApi(sku ? endpoints.summary(sku) : null)
+  const tables = useApi(sku && mode !== 'eliminations' ? `/api/events/${encodeURIComponent(sku)}/tables` : null)
   const [dir, setDir] = useState('asc')
 
   const rows = useMemo(() => {
     if (!data) return []
     if (mode === 'rankings') {
-      const list = [...(data.leaderboards?.power || [])]
+      const list = [...(tables.data?.rankings || [])]
       list.sort((a, b) => (a.rank ?? 9999) - (b.rank ?? 9999))
       if (dir === 'desc') list.reverse()
       return list
     }
     if (mode === 'skills') {
-      const list = [...(data.leaderboards?.skills || [])]
+      const list = [...(tables.data?.skills || [])]
       list.sort((a, b) => b.value - a.value)
       return list
     }
     return []
-  }, [data, mode, dir])
+  }, [data, tables.data, mode, dir])
 
   if (!sku) return <Empty>No tournament selected.</Empty>
   if (loading && !data) return <Loading label="Reading the official tables…" />
+  if (tables.error) return <ErrorBox error={tables.error} onRetry={tables.reload} />
+  if (tables.loading && !tables.data) return <Loading label="Reading complete official standings…" />
   if (error) return <ErrorBox error={error} onRetry={reload} />
   if (!data) return null
 

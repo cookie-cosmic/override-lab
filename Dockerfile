@@ -23,4 +23,4 @@ COPY --from=build /app/data/counter-rules.json ./data/counter-rules.json
 RUN mkdir -p /tmp/vex && chown -R node:node /tmp/vex /app
 USER node
 EXPOSE 8080
-CMD ["node", "server/index.js"]
+CMD ["node", "server/start.js"]

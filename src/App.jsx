@@ -1,11 +1,12 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { endpoints, useApi } from './api.js'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { endpoints, setOwnerWorkspaceTeam, useApi } from './api.js'
 import Landing from './views/Landing.jsx'
 import Home from './views/Home.jsx'
 import MatchDay from './views/MatchDay.jsx'
 import Intelligence from './views/Intelligence.jsx'
 import Simulation from './views/Simulation.jsx'
-import Testing from './views/Testing.jsx'
+import MatchAnalysis from './views/MatchAnalysis.jsx'
+import Kiosk from './views/Kiosk.jsx'
 import Rules from './views/Rules.jsx'
 import Settings from './views/Settings.jsx'
 import DataPage from './views/DataPage.jsx'
@@ -31,7 +32,9 @@ const NAV = [
   { id: 'match-day', label: 'Match Day', icon: 'zap' },
   { id: 'intelligence', label: 'Intelligence', icon: 'clipboard' },
   { id: 'simulation', label: 'Simulation', icon: 'grid' },
-  { id: 'development', label: 'Development', icon: 'wrench' },
+  { id: 'match-analysis', label: 'Match Analysis', icon: 'clipboard' },
+  { id: 'events', label: 'Events', icon: 'calendar' },
+  { id: 'kiosk', label: 'Kiosk', icon: 'panel' },
   { id: 'rules', label: 'Rules', icon: 'book' }
 ]
 const SETTINGS = { id: 'settings', label: 'Settings', icon: 'settings' }
@@ -43,7 +46,10 @@ const TITLES = {
   'match-day': 'Match Day',
   intelligence: 'Intelligence',
   simulation: 'Simulation',
-  development: 'Development',
+  development: 'Match Analysis',
+  'match-analysis': 'Match Analysis',
+  events: 'Events',
+  kiosk: 'Kiosk',
   rules: 'Rules & Q&A',
   settings: 'Settings',
   data: 'Data & events',
@@ -74,6 +80,9 @@ const PUBLIC_VIEWS = new Set(['welcome', 'public', 'rules'])
 // owns its functionality; nothing 404s and nothing silently becomes a dashboard.
 const LEGACY = {
   dashboard: () => 'home',
+  overview: (sku) => `match-day?event=${encodeURIComponent(sku || '')}`,
+  matches: (sku, q) => `match-day?event=${encodeURIComponent(sku || '')}&view=matches&m=${encodeURIComponent(q.get('m') || '')}`,
+  team: (sku, q, team) => `intelligence?tab=strategy&event=${encodeURIComponent(sku || '')}&opp=${team || ''}`,
   tournaments: () => 'match-day',
   'find-competition': () => 'match-day',
   competition: () => 'match-day',
@@ -211,7 +220,7 @@ function Shell() {
 
   const sku =
     eventParam ||
-    (['match-day', 'intelligence', 'simulation', 'data'].includes(view) ? route.segs[1] || storedEvent.sku : null) ||
+    (['match-day', 'events', 'kiosk', 'match-analysis', 'development', 'intelligence', 'simulation', 'data'].includes(view) ? route.segs[1] || storedEvent.sku : null) ||
     null
 
   // Legacy routes from the old 21-link navigation land on their new workspace.
@@ -219,7 +228,7 @@ function Shell() {
     if (!rawView || known) return
     const map = LEGACY[rawView]
     if (map) {
-      const target = map(sku, route.q, route.segs[2] || route.q.get('opp'))
+      const target = map(route.segs[1] || sku, route.q, route.segs[2] || route.q.get('opp'))
       if (target) window.location.replace(`#/${target}`)
     }
   }, [rawView, known, sku, route.q, route.segs])
@@ -246,7 +255,7 @@ function Shell() {
   const dataGo = (path) => {
     const match = String(path || '').match(/^overview\/(.+)$/)
     if (match) {
-      go(`home?event=${encodeURIComponent(match[1])}`)
+      go(`match-day?event=${encodeURIComponent(match[1])}`)
       return
     }
     go(path || 'home')
@@ -289,6 +298,11 @@ function Shell() {
     access.team ||
     active?.number ||
     null
+
+  useLayoutEffect(() => {
+    setOwnerWorkspaceTeam(isOwner ? currentTeam : null)
+    return () => setOwnerWorkspaceTeam(null)
+  }, [isOwner, currentTeam])
 
   // The marketing page stays reachable at #/welcome, but it no longer gates the app: the home
   // screen is public statistics with the access codes further down.
@@ -497,7 +511,9 @@ function Shell() {
           {view === 'match-day' && <MatchDay query={route.q} sku={sku} activeTeam={currentTeam} go={go} eventName={eventName} />}
           {view === 'intelligence' && <Intelligence query={route.q} sku={sku} activeTeam={currentTeam} />}
           {view === 'simulation' && <Simulation query={route.q} sku={sku} />}
-          {view === 'development' && <Testing />}
+          {['development', 'match-analysis'].includes(view) && <MatchAnalysis sku={sku} team={currentTeam} />}
+          {view === 'events' && <MatchDay query={route.q} sku={eventParam} activeTeam={currentTeam} go={go} eventName={eventName} />}
+          {view === 'kiosk' && <Kiosk sku={sku} team={currentTeam} go={go} />}
           {view === 'rules' && <Rules />}
           {view === 'settings' && <Settings query={route.q} />}
           {view === 'data' && <DataPage sku={sku} navigate={dataGo} />}

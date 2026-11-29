@@ -107,7 +107,7 @@ const parseTime = (v) => {
 
 /** The active team's unscored qualification matches, in schedule order. */
 function nextMatches(sku, team) {
-  const rows = getMatches(sku).filter(
+  const rows = getMatches(sku).map(m => ({ ...m, scored: m.red_score != null && m.blue_score != null })).filter(
     (m) => m.round === 2 && [m.red1, m.red2, m.red3, m.blue1, m.blue2, m.blue3].includes(team)
   )
   const pending = rows.filter((m) => !m.scored).sort((a, b) => (Number(a.matchnum) || 0) - (Number(b.matchnum) || 0))
@@ -169,7 +169,7 @@ export function scheduleInsight(team, sku) {
   const ahead = all.filter((m) => !m.scored && (Number(m.matchnum) || 0) < (Number(next.matchnum) || 0)).length
   const queueMinutes = Math.round((ahead / fields) * Math.min(perMatch, 12))
 
-  const projected = (scheduled || Date.now()) + queueMinutes * 60000 + (scheduled ? 0 : delayMinutes * 60000)
+  const projected = scheduled || Date.now() + queueMinutes * 60000
   const confidence = scheduled ? (played.length ? 'medium' : 'low') : 'low'
 
   return {

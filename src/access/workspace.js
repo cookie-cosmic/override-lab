@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useTeam } from '../team/TeamContext.jsx'
 import { api, jdel, jpost } from '../api.js'
 
 const enc = encodeURIComponent
@@ -11,6 +12,8 @@ const enc = encodeURIComponent
  * when it is filtered out.
  */
 export function useWorkspace(collection, event = null) {
+  const { active } = useTeam()
+  const team = active?.number
   const [state, setState] = useState({ records: [], loading: true, error: null })
 
   const load = useCallback(async ({ quiet = false } = {}) => {
@@ -22,7 +25,7 @@ export function useWorkspace(collection, event = null) {
       // A background refresh that fails must not wipe what is already on screen.
       if (!quiet) setState({ records: [], loading: false, error: e.message })
     }
-  }, [collection, event])
+  }, [collection, event, team])
 
   useEffect(() => {
     load()

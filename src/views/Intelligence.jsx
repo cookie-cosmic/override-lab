@@ -1,14 +1,17 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { useAccess } from '../access/AccessContext.jsx'
 import { Badge, Btn, Card, Empty, Note } from '../components/ui.jsx'
 import Scouting from './Scouting.jsx'
+import AutoScouting from './AutoScouting.jsx'
+import { navigate } from '../router.js'
 import Alliance from './Alliance.jsx'
 import CounterPage from './CounterPage.jsx'
 import MetaPage from './MetaPage.jsx'
 import { Gate } from './AccessPanel.jsx'
 
 const TABS = [
-  { id: 'teams', label: 'Teams', feature: 'scouting' },
+  { id: 'teams', label: 'Automatic scouting', feature: 'scouting' },
+  { id: 'notes', label: 'Scout notes', feature: 'scouting' },
   { id: 'strategy', label: 'Strategy', feature: 'allianceStrategy' },
   { id: 'analytics', label: 'Analytics', feature: 'metaModel' }
 ]
@@ -21,6 +24,7 @@ export default function Intelligence({ query, sku, activeTeam }) {
   const { can } = useAccess()
   const initial = TABS.some((t) => t.id === query?.get('tab')) ? query.get('tab') : 'teams'
   const [tab, setTab] = useState(initial)
+  useEffect(() => setTab(initial), [initial])
   const opp = query?.get('opp') || null
 
   const setTabAndHash = (id) => {
@@ -43,15 +47,16 @@ export default function Intelligence({ query, sku, activeTeam }) {
 
       {tab === 'teams' && (
         <Gate feature="scouting" title="Scouting and team lab">
-          <Scouting sku={sku} />
+          <AutoScouting sku={sku} team={activeTeam} />
         </Gate>
       )}
 
+      {tab === 'notes' && <Gate feature="scouting" title="Scout notes"><Scouting sku={sku} /></Gate>}
       {tab === 'strategy' && (
         <>
           <Gate feature="counters" title="Opponents & Counters">
             {sku && opp ? (
-              <CounterPage sku={sku} opp={opp} own={activeTeam} navigate={() => {}} />
+              <CounterPage sku={sku} opp={opp} own={activeTeam} navigate={navigate} />
             ) : (
               <Card title="Opponent counters" subtitle="opened from a match or a scouting profile">
                 <p className="small">
@@ -71,7 +76,7 @@ export default function Intelligence({ query, sku, activeTeam }) {
 
       {tab === 'analytics' && (
         <Gate feature="metaModel" title="Meta & Model">
-          {sku ? <MetaPage sku={sku} navigate={() => {}} /> : <Empty>Choose a tournament to run the meta and model analysis.</Empty>}
+          {sku ? <MetaPage sku={sku} navigate={navigate} /> : <Empty>Choose a tournament to run the meta and model analysis.</Empty>}
         </Gate>
       )}
     </div>

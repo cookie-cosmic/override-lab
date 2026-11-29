@@ -1,5 +1,6 @@
 // HTTP API. Kept dependency-free: a plain dispatcher over a path segment list.
 import * as db from './db.js'
+import { buildEventIntelligence } from './event-intelligence.js'
 import { analysis, invalidate } from './analytics.js'
 import { summary, matchList, matchDetail, teamView, opponentView, onsiteView, metaView, simulateView } from './views.js'
 import { eventReport, teamReport } from './engine/report.js'
@@ -398,7 +399,7 @@ export async function handleApi(req, res, url) {
           if (!e?.sku || seen.has(e.sku)) continue
           seen.add(e.sku)
           if (seasonMismatch(season, { seasonId: e.season?.id, seasonName: e.season?.name, start: e.start })) continue
-          if (text && nameScore(text, e.name) < 25) continue
+          if (text && nameScore(text, e.name) < 25 && ![e.sku, e.location?.city, e.location?.region].filter(Boolean).join(' ').toLowerCase().includes(text.toLowerCase())) continue
           inScope.push(e)
         }
         const upcoming = inScope
@@ -518,9 +519,8 @@ export async function handleApi(req, res, url) {
       const startT = Date.parse(ev.start || '')
       if (!Number.isNaN(startT) && startT > Date.now() + 86400000) {
         const bundle = await client.fetchEventBundle(sku, { rosterOnly: true })
-        db.clearTransients()
-        db.upsertEventBundle(bundle)
-        db.setTransient(sku, true)
+          db.upsertEventBundle(bundle)
+        db.setTransient(sku, false)
         invalidate(sku)
         const roster = db.getTeams(sku)
         const teamFound = roster.some((r) => String(r.number || '').toUpperCase() === team)
@@ -591,7 +591,7 @@ export async function handleApi(req, res, url) {
       }
       // A tournament that is running has a schedule before it has scores. Opening it is more
       // useful than refusing: the match list, the roster and every season-based tool work.
-      if (!bundle && directBundle && directBundle.matches.length) {
+      if (!bundle && directBundle) {
         bundle = directBundle
         division = directBundle.teamDivision || division
         scored = 0
@@ -608,9 +608,8 @@ export async function handleApi(req, res, url) {
 
       // Loaded for review only. A new resolve replaces the previous unsaved one, so the
       // archive never holds more than one temporary event and nothing is kept silently.
-      db.clearTransients()
       db.upsertEventBundle(bundle)
-      db.setTransient(sku, true)
+      db.setTransient(sku, false)
       invalidate(sku)
 
       let video = null
@@ -827,6 +826,38 @@ export async function handleApi(req, res, url) {
       return sendJson(res, 200, { event: ev })
     }
 
+    if (sub === 'intelligence' && method === 'GET') {
+      if (!db.getEvent(sku)) return sendJson(res, 404, { error: 'Open this event from Events first.' })
+      const selectedTeam = access.kind === 'team' ? access.team : normalizeTeam(q.get('team'))
+      const roster = db.getTeams(sku)
+      const matches = matchList(sku) || []
+      const profiles = {}
+      const missing = roster.filter(t => !matches.some(m => m.scored && [...m.red, ...m.blue].includes(t.number)))
+      let cursor = 0
+      await Promise.all(Array.from({ length: Math.min(4, missing.length) }, async () => {
+        while (cursor < missing.length) {
+          const row = missing[cursor++]
+          try { profiles[row.number] = await teamHistory(row.number, { token: clientToken }) }
+          catch (error) { profiles[row.number] = { error: error.message } }
+        }
+      }))
+      return sendJson(res, 200, buildEventIntelligence({ roster, matches, team: selectedTeam, profiles }))
+    }
+    if (sub === 'tables' && method === 'GET') {
+      if (!db.getEvent(sku)) return sendJson(res, 404, { error: 'Open this event from Events first.' })
+      const ratings = analysis(sku)?.ratings.list || []
+      const rankings = db.getRankings(sku).map(row => ({ ...ratings.find(t => t.team === row.team), ...row }))
+      const skillTeams = new Map()
+      for (const row of db.getSkills(sku)) {
+        const item = skillTeams.get(row.team) || { team: row.team, driver: null, prog: null, value: null }
+        if (Number(row.type) === 0) item.driver = row.score
+        else if (Number(row.type) === 1) item.prog = row.score
+        else item.value = row.score
+        skillTeams.set(row.team, item)
+      }
+      const skills = [...skillTeams.values()].map(row => ({ ...row, value: row.value ?? ((row.driver ?? 0) + (row.prog ?? 0)) }))
+      return sendJson(res, 200, { rankings, skills })
+    }
     if (sub === 'summary' && method === 'GET') {
       const s = summary(sku)
       if (!s) return sendJson(res, 404, { error: 'unknown event' })

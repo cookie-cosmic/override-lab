@@ -1102,12 +1102,13 @@ export function requiredFeature(method, parts) {
   if (parts[0] === 'ingest') return 'dataIngest'
   if (parts[0] !== 'events' || !parts[2]) return null
   const sub = parts[2]
+  if (sub === 'intelligence' && method === 'GET') return 'scouting'
   if (sub === 'opponent' && method === 'GET') return 'counters'
   if (sub === 'sim' && method === 'GET') return 'simulation'
   if (sub === 'meta' && method === 'GET') return 'metaModel'
   if (sub === 'onsite' && method === 'GET') return 'matchDay'
   if (sub === 'report' && method === 'GET') return 'reports'
-  if (sub === 'refresh' && method === 'POST') return 'dataIngest'
+  if (sub === 'refresh' && method === 'POST') return 'matchDay'
   if ((sub === 'videos' || sub === 'align' || sub === 'match') && method !== 'GET') return 'streamAnalysis'
   return null
 }

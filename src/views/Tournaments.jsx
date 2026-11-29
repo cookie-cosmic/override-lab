@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useTeam } from '../team/TeamContext.jsx'
 import { useTeamSeasonEvents, useSeasonSearch } from '../team/data.js'
 import { jpost } from '../api.js'
@@ -39,7 +39,7 @@ function EventRow({ event, favorite, onFavorite, onOpen, busy }) {
           ★
         </button>
         <Btn size="sm" onClick={() => onOpen(event)} disabled={busy}>
-          {busy ? 'Opening…' : 'Review'}
+          {busy ? 'Opening…' : event.status === 'upcoming' ? 'Preplan' : 'Review / Analyze'}
         </Btn>
       </div>
     </article>
@@ -48,7 +48,7 @@ function EventRow({ event, favorite, onFavorite, onOpen, busy }) {
 
 export default function Tournaments() {
   const { active, prefs, setPref } = useTeam()
-  const [tab, setTab] = useState('team')
+  const [tab, setTab] = useState('season')
   const [filter, setFilter] = useState('all')
   const [search, setSearch] = useState('')
   const [opening, setOpening] = useState(null)
@@ -56,6 +56,7 @@ export default function Tournaments() {
   const season = useTeamSeasonEvents(active?.number, { enabled: Boolean(active) })
   const discovery = useSeasonSearch()
   const favorites = prefs.favoriteEvents || []
+  useEffect(() => { discovery.search('') }, [discovery.search])
 
   const toggleFavorite = (event) => {
     if (!event?.sku) return
@@ -90,7 +91,7 @@ export default function Tournaments() {
       } catch {
         /* storage may be unavailable */
       }
-      navigate(`overview/${out.sku}?name=${encodeURIComponent(event.name)}${event.start ? `&start=${encodeURIComponent(event.start)}` : ''}`)
+      navigate(`match-day?event=${encodeURIComponent(out.sku)}&name=${encodeURIComponent(event.name)}`)
     } catch (e) {
       setError(e.message)
     } finally {
@@ -119,7 +120,7 @@ export default function Tournaments() {
         title="Tournament command centre"
         subtitle={`${active?.seasonLabel || '2026-27 Override'} · ${active?.number || 'no team'}`}
         right={
-          <Btn size="sm" variant="ghost" onClick={() => { setTab('season'); document.querySelector('.toolbar input')?.focus() }}>
+          <Btn size="sm" variant="ghost" onClick={() => { setTab('season'); discovery.search(search) }}>
             Search all events
           </Btn>
         }
