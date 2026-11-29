@@ -145,6 +145,7 @@ export default function Dashboard() {
         localStorage.setItem('override-lab:event', result.sku)
         localStorage.setItem('override-lab:event-name', next.name || '')
       } catch { /* browser storage may be unavailable */ }
+      window.dispatchEvent(new CustomEvent('override-lab:live', { detail: result.sku }))
       navigate(`${destination}?event=${encodeURIComponent(result.sku)}&name=${encodeURIComponent(next.name || '')}`)
     } catch (error) {
       setOpenError(error.message)

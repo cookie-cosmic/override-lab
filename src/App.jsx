@@ -207,8 +207,12 @@ function Shell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isTeam, access.team])
 
-  const { data: eventsData, loading: eventsLoading } = useApi(endpoints.events())
+  const { data: eventsData, loading: eventsLoading, reload: reloadEvents } = useApi(endpoints.events())
   const events = Array.isArray(eventsData?.events) ? eventsData.events : []
+  useEffect(() => {
+    window.addEventListener('override-lab:live', reloadEvents)
+    return () => window.removeEventListener('override-lab:live', reloadEvents)
+  }, [reloadEvents])
   const [evicted, setEvicted] = useState(false)
 
   const rawView = route.segs[0]
@@ -216,12 +220,13 @@ function Shell() {
   const view = rawView || 'home'
   const known = Boolean(TITLES[view]) || view === 'public'
   const eventParam = route.q.get('event')
-  const eventName = route.q.get('name') || storedEvent.name
 
   const sku =
     eventParam ||
     (['match-day', 'events', 'kiosk', 'match-analysis', 'development', 'intelligence', 'simulation', 'data'].includes(view) ? route.segs[1] || storedEvent.sku : null) ||
     null
+  const eventName = route.q.get('name') || (sku ? events.find((event) => event.sku === sku)?.name : null) ||
+    (sku === storedEvent.sku ? storedEvent.name : null)
 
   // Legacy routes from the old 21-link navigation land on their new workspace.
   useEffect(() => {
@@ -236,13 +241,14 @@ function Shell() {
   useEffect(() => {
     if (!sku) return
     try {
-      const existing = localStorage.getItem('override-lab:event')
       localStorage.setItem('override-lab:event', sku)
       if (eventName) localStorage.setItem('override-lab:event-name', eventName)
-      if (existing !== sku) setStoredEvent({ sku, name: eventName })
     } catch {
       /* storage may be unavailable */
     }
+    setStoredEvent((previous) => previous.sku === sku && previous.name === (eventName || null)
+      ? previous
+      : { sku, name: eventName || null })
   }, [sku, eventName])
 
   const go = (path) => {
