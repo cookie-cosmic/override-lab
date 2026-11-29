@@ -239,6 +239,7 @@ export default function Owner() {
         }),
       'Could not create chapter'
     )
+    if (!out) return
     setChapterName('')
     setChapterCode('')
     if (out?.code) {
@@ -304,9 +305,10 @@ export default function Owner() {
   const requestList = requests.data?.requests || []
   const sessionList = sessions.data?.sessions || []
   const auditList = audit.data?.entries || []
+  const activeRequest = { chapters, teams, requests, sessions, audit, season }[tab]
 
   return (
-    <div>
+    <div className="owner-console">
       <header className="page-head">
         <div>
           <div className="eyebrow">Platform owner</div>
@@ -320,6 +322,13 @@ export default function Owner() {
       </header>
 
       {error && <Note tone="bad" role="alert">{error}</Note>}
+      {activeRequest.error && (
+        <Note tone="bad" role="alert">
+          {activeRequest.error}{' '}
+          <Btn size="sm" variant="ghost" onClick={activeRequest.reload}>Try again</Btn>
+        </Note>
+      )}
+      {activeRequest.loading && <p role="status">Loading {tab}…</p>}
 
       {reveal && (
         <SecretReveal
@@ -469,7 +478,7 @@ export default function Owner() {
               </form>
             </Card>
           ))}
-          {!chapterList.length && <Empty>No chapters yet. Create one to issue the first access code.</Empty>}
+          {!chapters.loading && !chapters.error && !chapterList.length && <Empty>No chapters yet. Create one to issue the first access code.</Empty>}
         </>
       )}
 
@@ -562,7 +571,7 @@ export default function Owner() {
                 A PIN is issued exactly as you type it. Leave the field blank to have one generated.
               </p>
             )}
-            {!teamList.length && <Empty>No team workspaces configured.</Empty>}
+            {!teams.loading && !teams.error && !teamList.length && <Empty>No team workspaces configured.</Empty>}
           </Card>
 
           {featureDraft.team && (
@@ -630,7 +639,7 @@ export default function Owner() {
               </tr>
             ))}
           </Table>
-          {!requestList.length && <Empty>No requests.</Empty>}
+          {!requests.loading && !requests.error && !requestList.length && <Empty>No requests.</Empty>}
         </Card>
       )}
 
@@ -652,7 +661,7 @@ export default function Owner() {
               </tr>
             ))}
           </Table>
-          {!sessionList.length && <Empty>No device sessions.</Empty>}
+          {!sessions.loading && !sessions.error && !sessionList.length && <Empty>No device sessions.</Empty>}
         </Card>
       )}
 
@@ -669,7 +678,7 @@ export default function Owner() {
               </tr>
             ))}
           </Table>
-          {!auditList.length && <Empty>No events recorded yet.</Empty>}
+          {!audit.loading && !audit.error && !auditList.length && <Empty>No events recorded yet.</Empty>}
         </Card>
       )}
 
