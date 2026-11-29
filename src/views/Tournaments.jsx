@@ -105,14 +105,25 @@ export default function Tournaments() {
     return rows
       .filter((e) => (filter === 'all' ? true : e.status === filter))
       .filter((e) => (q ? `${e.name} ${e.sku || ''} ${where(e)}`.toLowerCase().includes(q) : true))
-      .filter((e) => (favorites.length && filter === 'favorites' ? favorites.includes(e.sku) : true))
-  }, [season.data, filter, search, favorites])
+  }, [season.data, filter, search])
 
   const discoveryRows = useMemo(() => {
     const rows = [...(discovery.data?.upcoming || []), ...(discovery.data?.completed || [])]
     const q = search.trim().toLowerCase()
     return rows.filter((e) => (q ? `${e.name} ${e.sku || ''} ${where(e)}`.toLowerCase().includes(q) : true))
   }, [discovery.data, search])
+  const favoriteRows = useMemo(() => {
+    const rows = [
+      ...(season.data?.upcoming || []), ...(season.data?.completed || []),
+      ...(discovery.data?.upcoming || []), ...(discovery.data?.completed || [])
+    ]
+    const seen = new Set()
+    return rows.filter((e) => {
+      if (!favorites.includes(e.sku) || seen.has(e.sku)) return false
+      seen.add(e.sku)
+      return true
+    })
+  }, [season.data, discovery.data, favorites])
 
   return (
     <div>
@@ -176,6 +187,7 @@ export default function Tournaments() {
 
         {tab === 'season' && (
           <>
+            {discovery.loading && !discovery.data && <Loading label="Loading this season's events..." />}
             {!discovery.data && !discovery.loading && (
               <p className="dim small">
                 Search the whole {active?.seasonLabel || '2026-27'} season. Results come from RobotEvents and are limited
@@ -183,21 +195,23 @@ export default function Tournaments() {
               </p>
             )}
             {discovery.error && <ErrorBox error={discovery.error} onRetry={() => discovery.search(search)} />}
+            {discovery.data?.notes?.map((note, i) => <Note key={i} tone="warn">{note}</Note>)}
             {discoveryRows.map((e) => (
               <EventRow key={e.sku} event={e} favorite={favorites.includes(e.sku)} onFavorite={toggleFavorite} onOpen={openEvent} busy={opening === (e.sku || e.name)} />
             ))}
-            {discovery.data && !discoveryRows.length && <Empty>No events matched that search.</Empty>}
+            {discovery.data && !discoveryRows.length && (
+              <Empty>{search.trim() ? 'No events matched that search. Try another name, SKU, or city.' : 'No events were returned for this season. Check the API connection and retry.'}</Empty>
+            )}
           </>
         )}
 
         {tab === 'favorites' && (
           <>
             {!favorites.length && <Empty>Star an event to keep it here. Favorites are saved for this browser.</Empty>}
-            {[...(season.data?.upcoming || []), ...(season.data?.completed || [])]
-              .filter((e) => favorites.includes(e.sku))
-              .map((e) => (
-                <EventRow key={e.sku} event={e} favorite onFavorite={toggleFavorite} onOpen={openEvent} busy={opening === e.sku} />
-              ))}
+            {favorites.length > 0 && !favoriteRows.length && <Empty>Saved events could not be loaded yet. Retry the season search.</Empty>}
+            {favoriteRows.map((e) => (
+              <EventRow key={e.sku} event={e} favorite onFavorite={toggleFavorite} onOpen={openEvent} busy={opening === e.sku} />
+            ))}
           </>
         )}
       </Card>

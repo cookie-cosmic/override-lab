@@ -1,0 +1,57 @@
+/* Dashboard rules load after the shared design layer so the statistic cards keep their padding. */
+.dash { gap: 20px; }
+.dash .team-head { padding: 4px 0 2px; gap: 18px; }
+.dash .team-id { min-width: 0; }
+.dash .team-id > div { min-width: 0; }
+.dash .team-head h2 { line-height: 1.2; overflow-wrap: anywhere; }
+.dash .team-head p { line-height: 1.45; overflow-wrap: anywhere; }
+.dash .team-tags { max-width: 60%; justify-content: flex-end; }
+.dash .team-tags .badge { white-space: normal; }
+
+.dash-top { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; }
+.dash .next-event { min-width: 0; padding: 22px 24px; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+.dash .next-event h3 { margin: 0; font-size: clamp(19px, 2vw, 25px); line-height: 1.25; overflow-wrap: anywhere; }
+.dash .next-event p { margin: 0; line-height: 1.5; }
+.dash .next-event .row { flex-wrap: wrap; }
+.dash .next-event .loading { text-align: left; padding: 10px 0; }
+.dash .next-event .error { overflow-wrap: anywhere; }
+.dash .quick-strip { gap: 10px; }
+.dash .quick-compact { min-width: 0; min-height: 76px; gap: 12px; padding: 15px; transition: background 150ms ease, border-color 150ms ease, transform 150ms ease; }
+.dash .quick-compact:hover { transform: translateY(-2px); }
+.dash .quick-compact svg { flex: 0 0 auto; }
+.dash .quick-compact strong { font-size: 13px; line-height: 1.25; }
+.dash .quick-compact small { font-size: 11px; line-height: 1.35; margin-top: 3px; }
+
+.dash .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.dash .kpi-grid > .stat { min-width: 0; min-height: 112px; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--radius); display: flex; flex-direction: column; justify-content: center; }
+.dash .kpi-grid .stat .l { font-size: 12px; line-height: 1.3; margin: 0 0 5px; }
+.dash .kpi-grid .stat .v { font-size: 27px; line-height: 1.2; overflow-wrap: anywhere; }
+.dash .kpi-grid .stat .s { display: block; overflow: visible; font-size: 11.5px; line-height: 1.4; margin-top: 5px; overflow-wrap: anywhere; }
+.dash .kpi-grid > .error, .dash .kpi-grid > .empty-inline, .dash .kpi-grid > .skeleton-block { grid-column: 1 / -1; }
+
+.dash .dash-grid { gap: 16px; }
+.dash .dash-grid .card { min-width: 0; }
+.dash .card-h h2 { line-height: 1.25; }
+.dash .form-row { display: grid; grid-template-columns: 24px minmax(48px, auto) minmax(0, 1fr); align-items: start; }
+.dash .form-row .dim { white-space: normal; overflow: visible; overflow-wrap: anywhere; line-height: 1.4; }
+.dash .form-score { padding-top: 4px; }
+.dash .activity-list li { min-width: 0; flex-wrap: wrap; overflow-wrap: anywhere; }
+
+@media (max-width: 1180px) {
+  .dash .dash-top, .dash .dash-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .dash { gap: 14px; }
+  .dash .team-tags { max-width: none; justify-content: flex-start; width: 100%; }
+  .dash .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash .next-event { padding: 18px; }
+}
+@media (max-width: 390px) {
+  .dash .quick-strip { grid-template-columns: minmax(0, 1fr); }
+  .dash .kpi-grid > .stat { padding: 13px; }
+  .dash .kpi-grid .stat .v { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dash .quick-compact { transition: none; }
+  .dash .quick-compact:hover { transform: none; }
+}

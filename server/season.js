@@ -21,11 +21,12 @@ export function derivedSeason(now = new Date()) {
   }
 }
 
-export async function currentSeason({ refresh = false } = {}) {
-  // The token has exactly one source: ROBOTEVENTS_TOKEN, loaded from .env by server/env.js.
-  const token = robotEventsToken()
+export async function currentSeason({ refresh = false, token: requestToken = null } = {}) {
+  // A key supplied for this request must also resolve the season. Otherwise a stale deployment
+  // key makes a valid browser key see an empty season-wide schedule.
+  const token = requestToken || robotEventsToken()
   if (!token) return cache.season || derivedSeason()
-  if (!refresh && cache.season && Date.now() - cache.at < CACHE_MS) return cache.season
+  if (!requestToken && !refresh && cache.season && Date.now() - cache.at < CACHE_MS) return cache.season
   try {
     const client = new RobotEvents(token)
     // Two facts about this payload, both learned the hard way: `program[]` takes numeric ids
@@ -42,7 +43,7 @@ export async function currentSeason({ refresh = false } = {}) {
     const season = pick
       ? { id: pick.id, name: pick.name, start: pick.start, end: pick.end, source: 'robotevents' }
       : derivedSeason()
-    cache = { at: Date.now(), season }
+    if (!requestToken) cache = { at: Date.now(), season }
     return season
   } catch {
     return cache.season || derivedSeason()

@@ -90,7 +90,9 @@ export default function MatchDay({ query, sku, activeTeam, go, eventName }) {
 
       {tab === 'matches' && (
         <>
-          <NextUp insight={insight} upcoming={upcoming} workspaceReady={workspaceReady} sku={sku} can={can} go={go} team={activeTeam} />
+          {(!sku || (insight?.available && insight.match)) && (
+            <NextUp insight={insight} upcoming={upcoming} workspaceReady={workspaceReady} sku={sku} can={can} go={go} team={activeTeam} />
+          )}
           {!sku ? (
             <>
               <Note>Open a tournament to review its official results and plan its schedule. Briefing and video review need a team workspace.</Note>
@@ -108,7 +110,7 @@ export default function MatchDay({ query, sku, activeTeam, go, eventName }) {
                     {event?.season ? <span className="dim">{event.season}</span> : null}
                     {event?.transient ? <Badge tone="warn">unsaved session</Badge> : null}
                     {event?.match_count != null ? <span className="dim">{event.match_count} matches</span> : null}
-                    <a className="link tiny" href={`https://www.robotevents.com/robot-competitions/vex-robotics-competition/${sku}.html`} target="_blank" rel="noreferrer">
+                    <a className="link tiny" href={`https://events.vex.com/${encodeURIComponent(sku)}.html`} target="_blank" rel="noreferrer">
                       Official event ↗
                     </a>
                   </div>

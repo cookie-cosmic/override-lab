@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { api, endpoints, jpost, useApi } from '../api.js'
 
 /**
@@ -16,24 +16,17 @@ export function useTeamHistory(team, { enabled = true, fresh = false, nonce = 0 
 export function useTeamSeasonEvents(team, { enabled = true, nonce = 0 } = {}) {
   const [state, setState] = useState({ data: null, error: null, loading: Boolean(team && enabled) })
   const [localNonce, setLocalNonce] = useState(0)
-  const alive = useRef(true)
-
-  useEffect(() => {
-    alive.current = true
-    return () => {
-      alive.current = false
-    }
-  }, [])
-
   useEffect(() => {
     if (!team || !enabled) {
       setState({ data: null, error: null, loading: false })
       return
     }
-    setState((s) => ({ ...s, loading: true, error: null }))
+    let current = true
+    setState({ data: null, loading: true, error: null })
     jpost('/api/season/events', { team, scope: 'team' })
-      .then((data) => alive.current && setState({ data, error: null, loading: false }))
-      .catch((error) => alive.current && setState({ data: null, error: error.message, loading: false }))
+      .then((data) => current && setState({ data, error: null, loading: false }))
+      .catch((error) => current && setState({ data: null, error: error.message, loading: false }))
+    return () => { current = false }
   }, [team, enabled, nonce, localNonce])
 
   const reload = useCallback(() => setLocalNonce((n) => n + 1), [])

@@ -98,7 +98,7 @@ const eventCard = (e) => ({
 /** Search inside the current season only. Never falls back to an older archive. */
 async function findInSeason({ q = '', team = '', token = null } = {}) {
   const bearer = token || robotEventsToken()
-  const season = await currentSeason()
+  const season = await currentSeason({ token })
   if (!bearer) {
     return {
       season,
@@ -358,7 +358,7 @@ export async function handleApi(req, res, url) {
         const b = method === 'POST' ? await body(req) : {}
         const team = String(b.team || q.get('team') || '').trim().toUpperCase()
         const bearer = token
-        const season = await currentSeason()
+        const season = await currentSeason({ token: clientToken || null })
         const wanted = String(b.scope || q.get('scope') || (team ? 'team' : 'season')).toLowerCase()
         const scope = wanted === 'team' ? 'team' : 'season'
         const text = String(b.q || q.get('q') || '').trim()
@@ -379,6 +379,11 @@ export async function handleApi(req, res, url) {
                 ? `A team's ${season.name} schedule needs a RobotEvents token.`
                 : `The ${season.name} schedule needs a RobotEvents token.`
             ]
+          })
+        }
+        if (scope === 'season' && !season.id) {
+          return sendJson(res, 502, {
+            season, scope, error: 'The current V5RC season could not be verified with the events API. Check the API key and retry.'
           })
         }
         const client = new RobotEvents(bearer)

@@ -1,11 +1,11 @@
-import React, { useMemo } from 'react'
+import React, { useMemo, useState } from 'react'
 import { useTeam } from '../team/TeamContext.jsx'
 import { useTeamHistory, useTeamSeasonEvents } from '../team/data.js'
 import { peekTeam } from '../team/store.js'
 import { Badge, Btn, Card, Empty, ErrorBox, Loading, Stat, Table } from '../components/ui.jsx'
 import Icon from '../components/Icons.jsx'
 import { navigate } from '../router.js'
-import { fmt } from '../api.js'
+import { fmt, jpost } from '../api.js'
 
 const d = (v) => {
   const x = new Date(v || '')
@@ -14,10 +14,10 @@ const d = (v) => {
 const place = (t) => [t.city, t.region, t.country].filter(Boolean).join(', ')
 
 const QUICK = [
-  ['tournaments', 'trophy', 'Next tournament', 'Schedule and results'],
-  ['scouting', 'clipboard', 'Scout a team', 'Record an observation'],
-  ['alliance', 'users', 'Compare partners', 'Alliance fit and 2v2'],
-  ['testing', 'wrench', 'Log a robot test', 'Trials and cycle time']
+  ['events', 'calendar', 'Explore events', 'Find and review tournaments'],
+  ['intelligence?tab=teams', 'clipboard', 'Automatic scouting', 'Official match data and teams'],
+  ['match-analysis', 'trophy', 'Match analysis', 'Review results and improve'],
+  ['kiosk', 'panel', 'Match-day kiosk', 'Next match and event queue']
 ]
 
 function activity(team) {
@@ -25,19 +25,19 @@ function activity(team) {
   const out = []
   const testing = peekTeam(team, 'testing', { sessions: [] })
   for (const s of testing.sessions || []) {
-    out.push({ when: s.date || s.createdAt, kind: 'Robot test', label: `${s.category || 'session'}${s.driver ? ` · ${s.driver}` : ''}`, to: 'testing' })
+    out.push({ when: s.date || s.createdAt, kind: 'Robot test', label: `${s.category || 'session'}${s.driver ? ` · ${s.driver}` : ''}`, to: null })
   }
   const scenarios = peekTeam(team, 'field-scenarios', { items: [] })
   for (const s of scenarios.items || []) {
-    out.push({ when: s.savedAt, kind: 'Field scenario', label: s.name, to: 'field' })
+    out.push({ when: s.savedAt, kind: 'Field scenario', label: s.name, to: 'simulation?tab=field' })
   }
   const alliances = peekTeam(team, 'alliance-scenarios', { items: [] })
   for (const a of alliances.items || []) {
-    out.push({ when: a.savedAt, kind: 'Alliance scenario', label: a.name, to: 'alliance' })
+    out.push({ when: a.savedAt, kind: 'Alliance scenario', label: a.name, to: 'intelligence?tab=strategy' })
   }
   const scouting = peekTeam(team, 'scouting', { notes: [] })
   for (const s of scouting.notes || []) {
-    out.push({ when: s.updatedAt, kind: 'Scouting note', label: `${s.opponent}${s.eventName ? ` · ${s.eventName}` : ''}`, to: 'scouting' })
+    out.push({ when: s.updatedAt, kind: 'Scouting note', label: `${s.opponent}${s.eventName ? ` · ${s.eventName}` : ''}`, to: 'intelligence?tab=notes' })
   }
   return out.filter((x) => x.when).sort((a, b) => Date.parse(b.when) - Date.parse(a.when)).slice(0, 5)
 }
@@ -108,6 +108,8 @@ function MatchChart({ form = [] }) {
 
 export default function Dashboard() {
   const { active } = useTeam()
+  const [opening, setOpening] = useState(false)
+  const [openError, setOpenError] = useState(null)
   const history = useTeamHistory(active?.number)
   const season = useTeamSeasonEvents(active?.number, { enabled: Boolean(active) })
   const profile = history.profile
@@ -127,10 +129,29 @@ export default function Dashboard() {
   }
 
   const events = season.data
-  const next = events?.upcoming?.[0] || null
+  const next = !season.loading && !season.error ? events?.upcoming?.[0] || null : null
   const latest = profile?.events?.[0] || events?.completed?.[0] || null
   const insightsAll = insights(profile)
   const adjusted = profile?.matches ? (profile.wins + 0.5 * profile.ties) / profile.matches : null
+  const openNext = async (destination) => {
+    if (!next?.sku) return navigate('events')
+    if (opening) return
+    setOpening(true)
+    setOpenError(null)
+    try {
+      const result = await jpost('/api/resolve', { competition: next.sku, team: active.number, pick: next.sku })
+      if (!result.sku || result.ambiguous) throw new Error('The tournament could not be resolved. Open it from Events instead.')
+      try {
+        localStorage.setItem('override-lab:event', result.sku)
+        localStorage.setItem('override-lab:event-name', next.name || '')
+      } catch { /* browser storage may be unavailable */ }
+      navigate(`${destination}?event=${encodeURIComponent(result.sku)}&name=${encodeURIComponent(next.name || '')}`)
+    } catch (error) {
+      setOpenError(error.message)
+    } finally {
+      setOpening(false)
+    }
+  }
 
   return (
     <div className="dash">
@@ -167,11 +188,20 @@ export default function Dashboard() {
                 <Badge tone="warn">{next.status || 'upcoming'}</Badge>
               </div>
               <div className="row" style={{ marginTop: 12 }}>
-                <Btn size="sm" variant="primary" onClick={() => navigate('tournaments')}>Event details</Btn>
-                <Btn size="sm" variant="ghost" onClick={() => navigate(`competition/${next.sku || ''}`)} disabled={!next.sku}>
-                  Competition Day
+                <Btn size="sm" variant="primary" disabled={opening} onClick={() => openNext('match-day')}>{opening ? 'Opening...' : 'Event details'}</Btn>
+                <Btn size="sm" variant="ghost" disabled={opening} onClick={() => openNext('kiosk')}>
+                  Match-day kiosk
                 </Btn>
               </div>
+              {openError && <ErrorBox error={openError} />}
+            </>
+          ) : season.loading ? (
+            <Loading label="Checking this team's registered events..." />
+          ) : season.error ? (
+            <>
+              <h3>Events could not be loaded</h3>
+              <ErrorBox error={season.error} onRetry={season.reload} />
+              <Btn size="sm" variant="ghost" onClick={() => navigate('events')}>Explore events</Btn>
             </>
           ) : (
             <>
@@ -179,7 +209,7 @@ export default function Dashboard() {
               <p className="small dim">
                 {events?.notes?.[0] || 'When this team registers for an event it appears here with dates and results.'}
               </p>
-              <Btn size="sm" variant="ghost" onClick={() => navigate('tournaments')}>Browse the season</Btn>
+              <Btn size="sm" variant="ghost" onClick={() => navigate('events')}>Browse the season</Btn>
             </>
           )}
         </section>
@@ -208,7 +238,7 @@ export default function Dashboard() {
             <Stat label="Adjusted win rate" value={adjusted == null ? '—' : `${Math.round(adjusted * 100)}%`} sub={`outright ${Math.round((profile.wins / profile.matches) * 100)}% · ties count half`} title="Adjusted win rate = (wins + half of ties) ÷ completed matches." />
             <Stat label="Avg alliance score" value={fmt(profile.avgScore)} sub={`10th–90th ${fmt(profile.floor)}–${fmt(profile.ceiling)}`} title="Average combined score of the team's alliance, not the individual robot." />
             <Stat label="Avg margin" value={`${profile.avgMargin > 0 ? '+' : ''}${fmt(profile.avgMargin)}`} sub={`opponents ${fmt(profile.avgOpp)}`} title="Alliance score minus opponent alliance score, averaged over completed matches." />
-            <Stat label="Events played" value={profile.events?.length ?? 0} sub={latest?.name ? (latest.name.length > 26 ? latest.name.slice(0, 26) + '…' : latest.name) : 'no completed events'} />
+            <Stat label="Events played" value={profile.events?.length ?? 0} sub={latest?.name || 'no completed events'} />
             <Stat label="Best alliance score" value={fmt(profile.best)} sub={`${profile.form?.[0] ? 'recent form below' : 'season high'}`} />
           </>
         ) : (
@@ -276,7 +306,7 @@ export default function Dashboard() {
               </div>
             </div>
           )}
-          <button type="button" className="link tiny" onClick={() => navigate('tournaments')}>See the matches behind these numbers →</button>
+          <button type="button" className="link tiny" onClick={() => navigate('events')}>See the matches behind these numbers</button>
         </Card>
 
         <Card title="Recent activity" subtitle="saved in this browser, for this team only">
@@ -292,7 +322,9 @@ export default function Dashboard() {
                   <span className="badge">{a.kind}</span>
                   <span>{a.label}</span>
                   <span className="spacer" />
-                  <button type="button" className="link tiny" onClick={() => navigate(a.to)}>{d(a.when)}</button>
+                  {a.to ? (
+                    <button type="button" className="link tiny" onClick={() => navigate(a.to)}>{d(a.when)}</button>
+                  ) : <span className="tiny dim">{d(a.when)}</span>}
                 </li>
               ))}
             </ul>
