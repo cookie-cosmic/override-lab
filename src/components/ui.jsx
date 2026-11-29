@@ -120,8 +120,8 @@ export function Field({ label, hint, children }) {
   )
 }
 
-export function Note({ tone = '', children }) {
-  return <div className={`note ${tone}`}>{children}</div>
+export function Note({ tone = '', children, ...props }) {
+  return <div className={`note ${tone}`} {...props}>{children}</div>
 }
 
 export function Loading({ label = 'Loading…' }) {
