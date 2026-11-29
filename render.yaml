@@ -23,3 +23,9 @@ services:
       # Free instances have an ephemeral disk, so the SQLite archive lives in /tmp.
       - key: VEX_DATA_DIR
         value: /tmp/vex
+
+      # Production restores and confirms data through the private recovery service.
+      - key: RECOVERY_URL
+        value: https://exlvisdbjkhmcculjuwj.supabase.co/functions/v1/override-recovery
+      - key: RECOVERY_KEY
+        sync: false
