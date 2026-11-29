@@ -5,7 +5,9 @@
   "targets": {
     "vexx-ana": {
       "hosting": {
-        "app": ["override-lab"]
+        "app": [
+          "override-lab"
+        ]
       }
     }
   }
