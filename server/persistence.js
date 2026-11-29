@@ -7,18 +7,20 @@ import { gzipSync, gunzipSync } from 'node:zlib'
 
 let revision = 0
 let lastChanges = -1
-export const persistenceEnabled = () => Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY)
+export const persistenceEnabled = () => Boolean((process.env.RECOVERY_URL && process.env.RECOVERY_KEY) || (process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY))
 const dataDirectory = () => path.resolve(process.env.VEX_DATA_DIR || 'data')
 const databasePath = () => process.env.VEX_DB || path.join(dataDirectory(), 'vex.db')
 const checksum = buffer => crypto.createHash('sha256').update(buffer).digest('hex')
 
 async function remote(route, options = {}) {
-  const response = await fetch(process.env.SUPABASE_URL.replace(/\/$/, '') + '/rest/v1/' + route, {
+  const edge = Boolean(process.env.RECOVERY_URL)
+  const target = edge ? process.env.RECOVERY_URL : process.env.SUPABASE_URL.replace(/\/$/, '') + '/rest/v1/' + route
+  const response = await fetch(target, {
     ...options,
+    ...(edge ? { method: 'POST', body: JSON.stringify({ action: route.startsWith('rpc/') ? 'save' : 'read', ...(options.body ? JSON.parse(options.body) : {}) }) } : {}),
     signal: AbortSignal.timeout(20000),
     headers: {
-      apikey: process.env.SUPABASE_SERVICE_ROLE_KEY,
-      authorization: 'Bearer ' + process.env.SUPABASE_SERVICE_ROLE_KEY,
+      ...(edge ? { 'x-recovery-key': process.env.RECOVERY_KEY } : { apikey: process.env.SUPABASE_SERVICE_ROLE_KEY, authorization: 'Bearer ' + process.env.SUPABASE_SERVICE_ROLE_KEY }),
       'content-type': 'application/json',
       ...options.headers
     }

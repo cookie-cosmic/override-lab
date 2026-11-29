@@ -17,3 +17,5 @@ data/vex.db-shm
 
 # local visual QA captures
 qa/
+
+.local-recovery/
