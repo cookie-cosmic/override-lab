@@ -25,7 +25,17 @@
 .lock-dot { color: var(--amber, #e4b45b); }
 
 .secret-box { border: 1px solid var(--amber, #e4b45b); border-radius: 10px; padding: 10px 12px; margin: 10px 0; background: var(--panel-2, #111827); }
-.secret-value { font-size: 18px; letter-spacing: 0.08em; margin: 6px 0; color: var(--text, #e6edf7); }
+.secret-value { font-size: 18px; letter-spacing: 0.08em; margin: 6px 0; color: var(--text, #e6edf7); overflow-wrap: anywhere; }
+
+.owner-console { min-width: 0; }
+.owner-console .card, .owner-console .field { min-width: 0; }
+.owner-console .row { flex-wrap: wrap; }
+.owner-console input, .owner-console select { max-width: 100%; }
+.owner-console .table-wrap { max-width: 100%; }
+@media (max-width: 600px) {
+  .owner-console .page-head > .row { width: 100%; justify-content: space-between; }
+  .owner-console .feature-toggles { grid-template-columns: 1fr; }
+}
 
 .feature-toggles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 6px; }
 .chip-x { border: 0; background: transparent; color: inherit; cursor: pointer; margin-left: 4px; font-size: 12px; opacity: 0.7; }
