@@ -282,6 +282,9 @@ function NextUp({ insight, upcoming, workspaceReady, sku, can, go, team }) {
     )
   }
 
+  // The event content below is already visible even when there is no upcoming match.
+  if (sku) return null
+
   // Nothing selected and nothing scheduled is not an error, but this used to render nothing at
   // all: on a dark theme that reads as a black screen. Say what to do instead.
   return (
