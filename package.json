@@ -14,6 +14,7 @@
     "preview": "npm run build && node server/start.js",
     "owner:totp": "node scripts/owner-totp.js",
     "owner:set": "node scripts/owner-set.js",
+    "api:research": "node scripts/api-research.js",
     "test:security": "node scripts/security-test.js"
   },
   "dependencies": {

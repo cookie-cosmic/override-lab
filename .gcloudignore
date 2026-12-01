@@ -12,3 +12,4 @@ data/archive/
 .git/
 *.log
 freebuff-sites-build/
+.local-api-research/

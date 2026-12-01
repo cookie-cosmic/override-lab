@@ -19,3 +19,4 @@ data/vex.db-shm
 qa/
 
 .local-recovery/
+.local-api-research/
