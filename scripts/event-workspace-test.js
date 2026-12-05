@@ -2,9 +2,10 @@ import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { buildEventIntelligence } from '../server/event-intelligence.js'
 
-process.env.VEX_DATA_DIR = mkdtempSync(join(tmpdir(), 'override-event-test-'))
+process.env.VEX_DATA_DIR = process.env.EVENT_TEST_DATA_DIR || mkdtempSync(join(tmpdir(), 'override-event-test-'))
 const { requiredFeature } = await import('../server/access.js')
 const db = await import('../server/db.js')
 const { scheduleInsight } = await import('../server/workspace.js')
@@ -56,7 +57,7 @@ for (let rank = 1; rank <= 14; rank++) {
 }
 db.db.close()
 const { spawn } = await import('node:child_process')
-const child = spawn(process.execPath, ['server/index.js'], {
+const child = spawn(process.execPath, [fileURLToPath(new URL('../server/index.js', import.meta.url))], {
   env: { ...process.env, HOST: '127.0.0.1', PORT: '4597', OWNER_ENTRY_CODE: 'event-test-only', OWNER_TOTP_SECRET: '', KEEP_ALIVE_URL: '' },
   stdio: 'ignore'
 })

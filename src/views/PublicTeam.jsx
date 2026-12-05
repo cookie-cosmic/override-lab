@@ -2,6 +2,7 @@ import React from 'react'
 import { endpoints, fmt, pct, useApi } from '../api.js'
 import { Badge, Btn, Card, Empty, Note, Stat, Table } from '../components/ui.jsx'
 import { navigate } from '../router.js'
+import TeamDossier from '../components/TeamDossier.jsx'
 
 /**
  * Public team statistics. Official results and descriptive statistics only: no counters, no
@@ -15,6 +16,7 @@ export default function PublicTeam({ team }) {
   if (loading) return <div className="skeleton-block" aria-busy="true">Reading {team}&apos;s public record…</div>
   if (error) {
     return (
+      <>
       <Card title={`${team} · public statistics`}>
         <p className="small bad">{error}</p>
         <p className="tiny dim">
@@ -23,6 +25,8 @@ export default function PublicTeam({ team }) {
         </p>
         <Btn size="sm" variant="ghost" onClick={() => navigate('home')}>Back to search</Btn>
       </Card>
+      <TeamDossier key={team} team={team} />
+      </>
     )
   }
 
@@ -32,10 +36,12 @@ export default function PublicTeam({ team }) {
         <div>
           <div className="eyebrow">Public statistics</div>
           <h2 className="mono">{team}</h2>
-          <p className="small dim">{data.season || '2026–27 Override'} · official RobotEvents results</p>
+          <p className="small dim">{data.season || 'Season unavailable'} · official VEX Events results</p>
         </div>
         <Badge>public</Badge>
       </header>
+      <TeamDossier key={`${team}:${data.seasonId}`} team={team} />
+      {data.stale && <Note tone="warn">Cached results · upstream data is unavailable. Last successful update: {data.fetchedAt ? new Date(data.fetchedAt).toLocaleString() : 'unknown'}.</Note>}
 
       <div className="stat-grid">
         <Stat label="Record" value={`${data.wins ?? 0}–${data.losses ?? 0}–${data.ties ?? 0}`} sub={`${data.matches ?? 0} scored matches`} />

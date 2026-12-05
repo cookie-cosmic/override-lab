@@ -47,6 +47,8 @@ import {
 } from './access.js'
 import { hasFeature } from './access.js'
 import { PRIORS } from '../src/strategy/capabilities.js'
+import { selectedSeason } from './season.js'
+import { validateReplay } from '../shared/replay.js'
 import {
   COLLECTIONS,
   bundle,
@@ -373,7 +375,7 @@ export async function handleAccess(req, res, url, parts, q, method, access) {
 
 // ---- private workspace ---------------------------------------------------
 
-function workspaceTeam(access, requested) {
+export function workspaceTeam(access, requested) {
   if (access.kind === 'team') {
     // A team session can only ever address its own workspace; a different number is a
     // mismatch, not a pivot.
@@ -475,6 +477,7 @@ export async function handleWorkspace(req, res, url, parts, q, method, access) {
       delete data.collections.strategies
       delete data.collections['strategy-observations']
     }
+    if (!hasFeature(access, 'streamAnalysis')) delete data.collections.replays
     return sendJson(res, 200, data)
   }
 
@@ -488,6 +491,9 @@ export async function handleWorkspace(req, res, url, parts, q, method, access) {
   const collection = seg[0]
   if (!COLLECTIONS.includes(collection)) return sendJson(res, 404, { error: 'unknown workspace collection' })
   if (collection.startsWith('strateg') && !hasFeature(access, 'simulation')) return sendJson(res, 403, { error: 'Simulation access required', code: 'feature_locked' })
+  if (collection === 'replays' && !hasFeature(access, 'streamAnalysis')) return sendJson(res, 403, { error: 'Replay access required', code: 'feature_locked' })
+  const seasonScoped = collection.startsWith('strateg') || collection === 'replays'
+  const seasonId = seasonScoped && q.get('season') ? String((await selectedSeason(q.get('season'))).id) : null
 
   if (seg.length === 1 && method === 'GET') {
     const event = q.get('event') || null
@@ -495,11 +501,27 @@ export async function handleWorkspace(req, res, url, parts, q, method, access) {
       ? all('SELECT * FROM ws_records WHERE team_number = ? AND collection = ? AND event_sku = ? AND deleted_at IS NULL ORDER BY created_at', team, collection, event)
       : all('SELECT * FROM ws_records WHERE team_number = ? AND collection = ? AND deleted_at IS NULL ORDER BY created_at', team, collection)
     return sendJson(res, 200, {
-      records: rows.map((r) => ({ id: r.id, eventSku: r.event_sku, ...JSON.parse(r.data || '{}'), createdAt: r.created_at, updatedAt: r.updated_at }))
+      records: rows.map((r) => ({ ...JSON.parse(r.data || '{}'), id: r.id, eventSku: r.event_sku, createdAt: r.created_at, updatedAt: r.updated_at })).filter(r => !seasonScoped || (seasonId === null ? r.seasonId == null : String(r.seasonId) === seasonId))
     })
   }
   if (seg.length === 1 && method === 'POST') {
-    const b = await body(req)
+    let b = await body(req)
+    if (collection.startsWith('strateg')) b.seasonId = seasonId
+    if (collection === 'replays') {
+      try { b.replay = validateReplay(b.replay) } catch (e) { return sendJson(res, 400, { error: e.message }) }
+      const replaySeason = b.replay.seasonId == null ? null : String(b.replay.seasonId).replace(/^V5RC:/, '')
+      if (replaySeason !== seasonId) return sendJson(res, 400, { error: 'Replay season does not match selected season' })
+      if (b.correctionOf) {
+        const original = get('SELECT data FROM ws_records WHERE id=? AND team_number=? AND collection=? AND deleted_at IS NULL', b.correctionOf, team, 'replays')
+        if (!original) return sendJson(res, 404, { error: 'Original replay not found' })
+        const previous = JSON.parse(original.data)
+        if (previous.seasonId !== seasonId || previous.replay?.eventSku !== b.replay.eventSku || previous.replay?.matchKey !== b.replay.matchKey) return sendJson(res, 400, { error: 'A correction must retain its season, event and match context' })
+      }
+      if (b.eventSku && b.replay.eventSku !== b.eventSku) return sendJson(res, 400, { error: 'Replay event does not match workspace event' })
+      // Client annotations cannot certify an official final result.
+      if (b.replay.officialResult) b.replay.officialResult = { ...b.replay.officialResult, verified: false, source: 'user-reported' }
+      b = { title: String(b.title || 'Replay').slice(0, 160), replay: b.replay, correctionOf: b.correctionOf || null, seasonId, eventSku: b.replay.eventSku || null, recordedAt: new Date().toISOString(), review: b.replay.source.reviewed === true ? { team, at: new Date().toISOString(), status: 'team-reviewed' } : null }
+    }
     if (collection === 'strategies') {
       if (!b.result?.rulesVersion || !b.result?.modelVersion || !Array.isArray(b.result.finalists) || !b.result.finalists.length) return sendJson(res, 400, { error: 'A versioned simulation result is required' })
       const match = b.eventSku && b.matchKey ? getMatches(b.eventSku).find(m => m.match_key === b.matchKey) : null
@@ -511,11 +533,11 @@ export async function handleWorkspace(req, res, url, parts, q, method, access) {
       if (!/^[0-9]{1,5}[A-Z]?$/.test(b.team || '') || !prior || !Number.isFinite(b.value) || !b.revision || String(b.revision).length > 80 || !Number.isFinite(Date.parse(b.at)) || Date.parse(b.at) > Date.now() + 60000 || (prior.family === 'beta' ? b.value < 0 || b.value > 1 : b.value <= 0 || b.value > 120)) return sendJson(res, 400, { error: 'A valid team, supported metric/value, robot revision and observation timestamp are required' })
     }
     const record = create(team, collection, b)
-    if (collection.startsWith('strateg')) audit({ actorKind: access.kind, team, action: 'strategy.record.created', detail: { id: record.id, collection } })
+    if (collection.startsWith('strateg') || collection === 'replays') audit({ actorKind: access.kind, team, action: 'private.record.created', detail: { id: record.id, collection } })
     return sendJson(res, 200, { record })
   }
   if (seg[1] && (method === 'PATCH' || method === 'PUT')) {
-    if (collection.startsWith('strateg')) return sendJson(res, 409, { error: 'Strategy evidence and predictions are immutable; append a new record' })
+    if (collection.startsWith('strateg') || collection === 'replays') return sendJson(res, 409, { error: 'Evidence and predictions are immutable; append a new revision' })
     return sendJson(res, 200, { record: update(team, collection, seg[1], await body(req)) })
   }
   if (seg[1] && method === 'DELETE') {

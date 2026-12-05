@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, endpoints, jpost, useApi } from '../api.js'
 import { requestHistory } from './history-cache.js'
+import { getSelectedSeason } from '../season/context.js'
 
 /**
  * A team's current-season record. The server caches it for a few hours; `fresh` forces a
@@ -61,7 +62,7 @@ export function useLookupHistory() {
       setLoading((m) => ({ ...m, [number]: true }))
       setErrors((m) => ({ ...m, [number]: null }))
       try {
-        const profile = await requestHistory(number, (n, signal) => api(endpoints.history(n) + (fresh ? '&fresh=1' : ''), { signal }), { signal: controller.signal, fresh })
+        const profile = await requestHistory(number, (n, signal) => api(endpoints.history(n) + (fresh ? '&fresh=1' : ''), { signal }), { signal: controller.signal, fresh, context: getSelectedSeason() || 'active' })
         if (versions.current.get(number) !== version) return null
         setRecords((m) => ({ ...m, [number]: profile }))
         return profile

@@ -6,22 +6,26 @@ import { summary, matchList, matchDetail, teamView, opponentView, onsiteView, me
 import { eventReport, teamReport } from './engine/report.js'
 import { loadRules, saveRules } from './engine/counters.js'
 import { RobotEvents, robotEventsToken } from './ingest/robotevents.js'
-import { currentSeason, inSeason, seasonMismatch, nameScore, programMismatch } from './season.js'
+import { currentSeason, selectedSeason, discoverSeasons, inSeason, seasonMismatch, nameScore, programMismatch } from './season.js'
+import { seasonSummary, seasonCapabilities } from './season-registry.js'
+import { handleSystem } from './system.js'
+import { teamDossier } from './team-dossier.js'
+import { seasonRatings } from './season-ratings.js'
+import { eventRecordings } from './recordings.js'
+import { estimateScheduleAlignments, recordingReference } from '../shared/recordings.js'
 import { teamHistory } from './history.js'
 import { parseMatchCsv, parseTeamCsv } from './ingest/csv.js'
 import { sendJson, sendText, readBody, num } from './util.js'
 import { hasFeature, requiredFeature, resolveAccess } from './access.js'
-import { handleAccess, handleWorkspace } from './routes-access.js'
+import { handleAccess, handleWorkspace, workspaceTeam } from './routes-access.js'
+import { requestContext } from './request-context.js'
 
 const TEAM_NUMBER = /^[0-9]{1,5}[A-Z]?$/;
 const normalizeTeam = (v) => String(v || '').trim().replace(/^#/, '').replace(/\s+/g, '').toUpperCase();
 const V5_PROGRAMS = new Set(['V5RC', 'VRC']);
 
 function youtubeId(input) {
-  const s = String(input || '').trim()
-  if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s
-  const m = s.match(/(?:v=|youtu\.be\/|embed\/|live\/|shorts\/)([A-Za-z0-9_-]{11})/)
-  return m ? m[1] : null
+  return recordingReference(input)?.videoId || null
 }
 
 /** Accept an event SKU, a robotevents.com URL, or any text containing a SKU. */
@@ -42,31 +46,18 @@ function alignEvent(sku, offsets = {}) {
   if (!a) return { aligned: 0, reason: 'unknown event' }
   if (!a.videos.length) return { aligned: 0, reason: 'no videos registered' }
   const videos = a.videos
-  const ordered = [...a.ratings.matches].sort((x, y) => (Date.parse(x.scheduled || 0) || 0) - (Date.parse(y.scheduled || 0) || 0))
+  const { alignments, skipped } = estimateScheduleAlignments(a.ratings.matches, videos, offsets)
+  // Recompute only automatically derived rows; preserve manually recorded associations.
+  db.run("DELETE FROM match_media WHERE source IN ('auto','auto+manual') AND match_key IN (SELECT match_key FROM matches WHERE sku=?)", sku)
   let aligned = 0
-  let prevStart = null
-  for (const m of ordered) {
-    if (!m.scheduled) continue
-    const t = Date.parse(m.scheduled)
-    if (Number.isNaN(t)) continue
-    const candidates = videos.filter((v) => !v.field || !m.field || v.field === m.field)
-    const video = candidates[0] || videos[0]
-    const start = Date.parse(video.stream_start || '')
-    if (Number.isNaN(start)) continue
-    const offset = Number(offsets[video.id] ?? 0) || 0
-    const seek = Math.round((t - start) / 1000 + offset)
-    if (seek < 0) continue
-    const gapMin = prevStart == null ? 0 : (t - prevStart) / 60000
-    // Long gaps are breaks, and breaks are exactly where naive offsets drift.
-    const confidence = gapMin > 25 ? 0.45 : gapMin > 10 ? 0.7 : 0.88
-    db.setMatchMedia(m.match_key, { video_id: video.id, offset_s: offset, seek_s: seek, confidence, source: offset ? 'auto+manual' : 'auto' })
-    prevStart = t
-    aligned++
+  for (const row of alignments) {
+    const existing = db.get('SELECT source FROM match_media WHERE match_key=?', row.match_key)
+    if (!existing) { db.setMatchMedia(row.match_key, row); aligned++ }
   }
   // Media rows changed underneath the cached analysis: drop it or every reader keeps
   // seeing the pre-alignment snapshot.
   invalidate(sku)
-  return { aligned, videos: videos.length }
+  return { aligned, skipped, videos: videos.length, timestampBasis: 'schedule-estimate' }
 }
 
 // Season schedule is large and does not change minute to minute, so it is cached briefly.
@@ -96,9 +87,9 @@ const eventCard = (e) => ({
 })
 
 /** Search inside the current season only. Never falls back to an older archive. */
-async function findInSeason({ q = '', team = '', token = null } = {}) {
+async function findInSeason({ q = '', team = '', token = null, seasonId = null } = {}) {
   const bearer = token || robotEventsToken()
-  const season = await currentSeason({ token })
+  const season = await selectedSeason(seasonId, { token: bearer })
   if (!bearer) {
     return {
       season,
@@ -155,6 +146,9 @@ async function body(req) {
 }
 
 export async function handleApi(req, res, url) {
+  return requestContext.run({ workspaceTeam: null }, () => dispatchApi(req, res, url))
+}
+async function dispatchApi(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean).slice(1)
   const q = url.searchParams
   const method = req.method
@@ -165,6 +159,27 @@ export async function handleApi(req, res, url) {
 
   try {
     const access = await resolveAccess(req)
+    const contextFeature = requiredFeature(method, parts)
+    if (contextFeature && hasFeature(access, contextFeature) && hasFeature(access, 'scouting')) {
+      const target = access.kind === 'team' ? workspaceTeam(access, q.get('workspaceTeam')) : access.owner && q.get('workspaceTeam') ? workspaceTeam(access, q.get('workspaceTeam')) : null
+      requestContext.getStore().workspaceTeam = target
+      if (target) res.setHeader('cache-control', 'private, no-store')
+    }
+    const requestSeason = () => selectedSeason(q.get('season'), { token: authToken })
+    if (parts[0] === 'system') return await handleSystem(req, res, parts, access)
+    if (parts[0] === 'seasons' && method === 'GET') {
+      const result = await discoverSeasons({ token: authToken })
+      return sendJson(res, 200, { ...result, ...seasonSummary(result.seasons), capabilities: result.seasons.map(s => ({ id: s.id, ...seasonCapabilities(s) })) })
+    }
+    if (parts[0] === 'teams' && parts[1] === 'dossier' && method === 'GET') {
+      const team = normalizeTeam(q.get('team'))
+      if (!TEAM_NUMBER.test(team)) return sendJson(res, 400, { error: 'Valid team number required' })
+      return sendJson(res, 200, teamDossier(team, await requestSeason()))
+    }
+    if (parts[0] === 'rankings' && method === 'GET') {
+      const season = await requestSeason()
+      return sendJson(res, 200, { ...seasonRatings(season), season })
+    }
 
     // The access hierarchy and the private workspace own their own routes.
     if (parts[0] === 'access') return await handleAccess(req, res, url, parts, q, method, access)
@@ -193,7 +208,7 @@ export async function handleApi(req, res, url) {
     // a public lookup, and private team work is never keyed by a typed-in number.
     if (parts[0] === 'teams' && parts[1] === 'lookup' && method === 'GET') {
       const number = normalizeTeam(q.get('number'))
-      const season = await currentSeason()
+      const season = await requestSeason()
       if (!number) return sendJson(res, 400, { error: 'team number required', number: null, season })
       if (!TEAM_NUMBER.test(number)) {
         return sendJson(res, 400, {
@@ -358,7 +373,7 @@ export async function handleApi(req, res, url) {
         const b = method === 'POST' ? await body(req) : {}
         const team = String(b.team || q.get('team') || '').trim().toUpperCase()
         const bearer = token
-        const season = await currentSeason({ token: clientToken || null })
+        const season = await selectedSeason(b.season || q.get('season'), { token: authToken })
         const wanted = String(b.scope || q.get('scope') || (team ? 'team' : 'season')).toLowerCase()
         const scope = wanted === 'team' ? 'team' : 'season'
         const text = String(b.q || q.get('q') || '').trim()
@@ -427,7 +442,7 @@ export async function handleApi(req, res, url) {
           notes
         })
       }
-      const season = await currentSeason()
+      const season = await requestSeason()
       return sendJson(res, 200, {
         season,
         token: Boolean(token),
@@ -440,7 +455,7 @@ export async function handleApi(req, res, url) {
       const out = await findInSeason({
         q: String(b.q ?? q.get('q') ?? '').trim(),
         team: String(b.team ?? q.get('team') ?? '').trim().toUpperCase(),
-        token: clientToken
+        token: clientToken, seasonId: b.season || q.get('season')
       })
       return sendJson(res, 200, out)
     }
@@ -454,7 +469,7 @@ export async function handleApi(req, res, url) {
       if (!competition) return sendJson(res, 400, { error: 'competition name or event SKU is required' })
 
       const token = authToken
-      const season = await currentSeason()
+      const season = await requestSeason()
       if (!token) {
         return sendJson(res, 400, {
           error: `reviewing ${season.name} needs a RobotEvents API token`,
@@ -469,7 +484,7 @@ export async function handleApi(req, res, url) {
       // An explicit pick, a pasted SKU, or a robotevents.com URL always wins.
       let sku = extractSku(b.pick) || extractSku(competition)
       if (!sku) {
-        const found = await findInSeason({ q: competition, team, token: clientToken })
+        const found = await findInSeason({ q: competition, team, token: clientToken, seasonId: q.get('season') })
         candidates = found.competitions
         if (!candidates.length) {
           return sendJson(res, 404, {
@@ -667,12 +682,13 @@ export async function handleApi(req, res, url) {
     if (parts[0] === 'history' && method === 'GET') {
       const team = String(q.get('team') || '').trim().toUpperCase()
       if (!team) return sendJson(res, 400, { error: 'team required' })
-      const profile = await teamHistory(team, { fresh: q.get('fresh') === '1', token: clientToken })
+      const profile = await teamHistory(team, { fresh: q.get('fresh') === '1', token: clientToken, seasonId: q.get('season') })
       return sendJson(res, 200, profile)
     }
 
     if (parts[0] === 'events' && parts.length === 1 && method === 'GET') {
-      return sendJson(res, 200, { events: db.listEvents() })
+      const season = q.get('season') ? await requestSeason() : null
+      return sendJson(res, 200, { events: db.listEvents().filter(e => !season || e.season === season.name), season })
     }
 
     if (parts[0] === 'ingest' && parts[1] === 'csv' && method === 'POST') {
@@ -714,7 +730,7 @@ export async function handleApi(req, res, url) {
       const provider = 'robotevents'
       if (!sku) return sendJson(res, 400, { error: 'sku is required' })
       const token = authToken
-      const season = await currentSeason()
+      const season = await requestSeason()
       if (!token) {
         return sendJson(res, 400, {
           error: `ingesting a ${season.name} event needs a RobotEvents token`,
@@ -769,12 +785,19 @@ export async function handleApi(req, res, url) {
       }
     }
 
-    if (parts[0] === 'scouting' && method === 'POST') {
-      const b = await body(req)
-      if (!b.sku || !b.team) return sendJson(res, 400, { error: 'sku and team required' })
-      db.setScouting(b.sku, b.team, b.data || {})
-      invalidate(b.sku)
-      return sendJson(res, 200, { ok: true })
+    if (parts[0] === 'scouting') {
+      const ownerTeam = workspaceTeam(access, q.get('workspaceTeam'))
+      if (method === 'GET') {
+        if (!q.get('sku')) return sendJson(res, 400, { error: 'Event SKU required' })
+        return sendJson(res, 200, { records: db.listWorkspaceScouting(ownerTeam, q.get('sku')) })
+      }
+      if (method === 'POST') {
+        const b = await body(req), opponent = normalizeTeam(b.team)
+        if (!b.sku || !TEAM_NUMBER.test(opponent) || !b.data || typeof b.data !== 'object' || Array.isArray(b.data)) return sendJson(res, 400, { error: 'Event SKU, valid opponent and scouting object required' })
+        db.setWorkspaceScouting(ownerTeam, b.sku, opponent, b.data)
+        invalidate(b.sku)
+        return sendJson(res, 200, { ok: true })
+      }
     }
 
     if (parts[0] === 'score-events') {
@@ -946,12 +969,14 @@ export async function handleApi(req, res, url) {
       if (!v) return sendJson(res, 404, { error: 'unknown event' })
       return sendJson(res, 200, v)
     }
+    if (sub === 'recordings' && method === 'GET') return sendJson(res, 200, eventRecordings(sku))
     if (sub === 'videos') {
       if (method === 'GET') return sendJson(res, 200, { videos: db.listVideos(sku) })
       if (method === 'POST') {
         const b = await body(req)
         const id = youtubeId(b.youtube_id || b.url)
         if (!id) return sendJson(res, 400, { error: 'could not read a YouTube video id from that value' })
+        if (b.duration_s != null && (!Number.isFinite(Number(b.duration_s)) || Number(b.duration_s) <= 0 || Number(b.duration_s) > 7 * 86400)) return sendJson(res, 400, { error: 'Video duration must be between zero and seven days' })
         const videoId = db.addVideo(sku, {
           youtube_id: id,
           label: b.label || null,

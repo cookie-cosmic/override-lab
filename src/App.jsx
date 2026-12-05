@@ -25,6 +25,8 @@ import { AccessProvider, useAccess } from './access/AccessContext.jsx'
 import { navigate, parseHash } from './router.js'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import { THEMES, useTheme } from './theme.js'
+import SeasonPicker from './components/SeasonPicker.jsx'
+import { getSelectedSeason } from './season/context.js'
 
 // Six primary destinations plus Settings. Everything else is a tab inside one of them.
 const NAV = [
@@ -67,7 +69,8 @@ const readStoredEvent = () => {
   try {
     return {
       sku: localStorage.getItem('override-lab:event') || null,
-      name: localStorage.getItem('override-lab:event-name') || null
+      name: localStorage.getItem('override-lab:event-name') || null,
+      season: localStorage.getItem('override-lab:event-season') || ''
     }
   } catch {
     return { sku: null, name: null }
@@ -82,6 +85,7 @@ const LEGACY = {
   dashboard: () => 'home',
   overview: (sku) => `match-day?event=${encodeURIComponent(sku || '')}`,
   matches: (sku, q) => `match-day?event=${encodeURIComponent(sku || '')}&view=matches&m=${encodeURIComponent(q.get('m') || '')}`,
+  stream: (sku, q) => `match-day?event=${encodeURIComponent(sku || '')}&view=video&m=${encodeURIComponent(q.get('m') || '')}`,
   team: (sku, q, team) => `intelligence?tab=strategy&event=${encodeURIComponent(sku || '')}&opp=${team || ''}`,
   tournaments: () => 'match-day',
   'find-competition': () => 'match-day',
@@ -208,6 +212,9 @@ function Shell() {
   }, [isTeam, access.team])
 
   const { data: eventsData, loading: eventsLoading, reload: reloadEvents } = useApi(endpoints.events())
+  const { data: seasonRegistry } = useApi('/api/seasons')
+  const eventSeasonScope = getSelectedSeason() || String(seasonRegistry?.activeCompetition?.id || 'automatic-unverified')
+  const rememberedEvent = storedEvent.season === eventSeasonScope ? storedEvent : { sku: null, name: null }
   const events = Array.isArray(eventsData?.events) ? eventsData.events : []
   useEffect(() => {
     window.addEventListener('override-lab:live', reloadEvents)
@@ -223,10 +230,10 @@ function Shell() {
 
   const sku =
     eventParam ||
-    (['match-day', 'events', 'kiosk', 'match-analysis', 'development', 'intelligence', 'simulation', 'data'].includes(view) ? route.segs[1] || storedEvent.sku : null) ||
+    (['match-day', 'events', 'kiosk', 'match-analysis', 'development', 'intelligence', 'simulation', 'data'].includes(view) ? route.segs[1] || rememberedEvent.sku : null) ||
     null
   const eventName = route.q.get('name') || (sku ? events.find((event) => event.sku === sku)?.name : null) ||
-    (sku === storedEvent.sku ? storedEvent.name : null)
+    (sku === rememberedEvent.sku ? rememberedEvent.name : null)
 
   // Legacy routes from the old 21-link navigation land on their new workspace.
   useEffect(() => {
@@ -242,18 +249,27 @@ function Shell() {
     if (!sku) return
     try {
       localStorage.setItem('override-lab:event', sku)
+      localStorage.setItem('override-lab:event-season', eventSeasonScope)
       if (eventName) localStorage.setItem('override-lab:event-name', eventName)
     } catch {
       /* storage may be unavailable */
     }
-    setStoredEvent((previous) => previous.sku === sku && previous.name === (eventName || null)
+    setStoredEvent((previous) => previous.sku === sku && previous.name === (eventName || null) && previous.season === eventSeasonScope
       ? previous
-      : { sku, name: eventName || null })
-  }, [sku, eventName])
+      : { sku, name: eventName || null, season: eventSeasonScope })
+  }, [sku, eventName, eventSeasonScope])
 
   const go = (path) => {
     setDrawer(false)
     navigate(path)
+  }
+  const changeSeason = id => {
+    const q = new URLSearchParams(route.q.toString())
+    if (id) q.set('season', id); else q.delete('season')
+    for (const key of ['event', 'm', 'match', 'red', 'blue']) q.delete(key)
+    try { localStorage.removeItem('override-lab:event'); localStorage.removeItem('override-lab:event-name'); localStorage.removeItem('override-lab:event-season') } catch { /* optional preference */ }
+    setStoredEvent({ sku: null, name: null })
+    window.location.hash = `#/${view}?${q}`
   }
 
   // Data & events used to land on a removed "overview" page after an import. Whatever the
@@ -334,9 +350,10 @@ function Shell() {
       <div className="app mode-public">
         <a className="skip-link" href="#main-content">Skip to content</a>
         <PublicHeader view={view}>
+          <SeasonPicker onChange={changeSeason} />
           <ThemeMenu />
         </PublicHeader>
-        <main className="content page-enter" id="main-content" key={view}>
+        <main className="content page-enter" id="main-content" key={`${view}:${getSelectedSeason()}`}>
           <ErrorBoundary key={`${view}:${route.segs.join('/')}:${route.q.toString()}`}>
           {view === 'home' && <PublicHome />}
           {view === 'teams' && <PublicTeams query={route.q} />}
@@ -478,6 +495,7 @@ function Shell() {
           </div>
 
           <div className="topbar-actions">
+            <SeasonPicker onChange={changeSeason} />
             <button type="button" className="search-trigger" onClick={() => setPalette(true)} aria-label="Search tools, teams and events">
               <Icon name="search" size={16} />
               <span>Search</span>
@@ -506,7 +524,7 @@ function Shell() {
           </div>
         </header>
 
-        <main className="content page-enter" id="main-content" key={view}>
+        <main className="content page-enter" id="main-content" key={`${view}:${getSelectedSeason()}`}>
           <ErrorBoundary key={`${view}:${route.segs.join('/')}:${route.q.toString()}`}>
           {view === 'home' && (isChapter && !isTeam ? <Chapter query={route.q} /> : <Home query={route.q} />)}
           {view === 'teams' && <PublicTeams query={route.q} />}

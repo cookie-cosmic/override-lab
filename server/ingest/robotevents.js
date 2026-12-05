@@ -7,33 +7,17 @@
 //  - the `scored` boolean is unreliable -> we treat "non-null scores" as final
 //  - eliminations are expressed via `round` (1 practice, 2 qual, 3 QF, 4 SF, 5 F, 6 R16)
 //  - `score_details` keys are season dependent -> stored raw, never assumed
-const BASE = 'https://events.vex.com/api/v2'
+import { EventsProvider } from '../providers/events.js'
 
 export class RobotEvents {
   constructor(token) {
     this.token = token
     if (!token) throw new Error('RobotEvents API token required (ROBOTEVENTS_TOKEN)')
+    this.provider = new EventsProvider(token)
   }
 
   async get(pathname, params = {}) {
-    const url = new URL(`${BASE}${pathname}`)
-    for (const [k, v] of Object.entries(params)) {
-      if (v === undefined || v === null || v === '') continue
-      if (Array.isArray(v)) for (const item of v) url.searchParams.append(k, item)
-      else url.searchParams.set(k, v)
-    }
-    for (let attempt = 0; attempt < 4; attempt++) {
-      const res = await fetch(url, {
-        headers: { authorization: `Bearer ${this.token}`, accept: 'application/json' }
-      })
-      if (res.status === 429 || res.status >= 500) {
-        await new Promise((r) => setTimeout(r, 600 * (attempt + 1)))
-        continue
-      }
-      if (!res.ok) throw new Error(`RobotEvents ${pathname} HTTP ${res.status}`)
-      return res.json()
-    }
-    throw new Error(`RobotEvents ${pathname} failed after retries`)
+    return this.provider.get(pathname, params)
   }
 
   async paged(pathname, params = {}, cap = 60) {
@@ -70,7 +54,7 @@ export class RobotEvents {
    * list from the team resource instead.
    */
   async eventsForTeam(team, seasonId) {
-    const id = /^\d+$/.test(String(team || '').trim()) ? Number(team) : await this.teamIdFor(team)
+    const id = typeof team === 'number' && Number.isSafeInteger(team) ? team : await this.teamIdFor(team)
     if (!id) return []
     return this.paged(`/teams/${id}/events`, { 'season[]': seasonId ? [seasonId] : undefined }, 6)
   }
@@ -85,7 +69,7 @@ export class RobotEvents {
     const want = String(number || '').trim().toUpperCase()
     if (!want) return null
     const json = await this.get('/teams', { 'number[]': [want] })
-    const rows = (json.data || []).filter((t) => String(t.number || '').trim().toUpperCase() === want)
+    const rows = (json.data || []).filter((t) => String(t.number || '').trim().toUpperCase() === want && ['V5RC', 'VRC'].includes(String(t.program?.code || '').toUpperCase()))
     // Numbers are reused across seasons and programs, so the newest record is the live one.
     return rows.sort((a, b) => Number(b.id) - Number(a.id))[0]?.id ?? null
   }
