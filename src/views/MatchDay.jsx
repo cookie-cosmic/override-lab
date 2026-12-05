@@ -16,6 +16,7 @@ import Operations from './Operations.jsx'
 import { Gate } from './AccessPanel.jsx'
 import { useAccess } from '../access/AccessContext.jsx'
 import Countdown from '../components/Countdown.jsx'
+import { strategyLink } from '../strategy/links.js'
 
 const VIEWS = [
   { id: 'overview', label: 'Overview' },
@@ -243,6 +244,7 @@ function NextUp({ insight, upcoming, workspaceReady, sku, can, go, team }) {
             {insight.basis?.note || 'Estimated from the published schedule and posted results — not a live field clock.'}
           </div>
           <div className="row" style={{ gap: 6, marginTop: 10 }}>
+            {can('simulation') && <Btn size="sm" onClick={() => go(strategyLink({ sku, side: n.alliance, match: { key: n.key, red: n.alliance === 'red' ? [team, ...(n.partners || [])] : n.opponents, blue: n.alliance === 'blue' ? [team, ...(n.partners || [])] : n.opponents } }))}>Generate Strategy</Btn>}
             <Btn size="sm" onClick={() => go(`match-day?event=${encodeURIComponent(sku)}&tab=matches&view=${can('matchIntelligence') ? 'brief' : 'overview'}`)}>
               {can('matchIntelligence') ? 'Match briefing' : 'Match details'}
             </Btn>

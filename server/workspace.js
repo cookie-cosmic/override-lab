@@ -21,7 +21,7 @@ run(`CREATE TABLE IF NOT EXISTS ws_records (
 run('CREATE INDEX IF NOT EXISTS idx_ws_team ON ws_records(team_number, collection, deleted_at)')
 run('CREATE INDEX IF NOT EXISTS idx_ws_event ON ws_records(team_number, event_sku)')
 
-export const COLLECTIONS = ['tasks', 'batteries', 'skills', 'checklists', 'schedule', 'judging']
+export const COLLECTIONS = ['tasks', 'batteries', 'skills', 'checklists', 'schedule', 'judging', 'strategies', 'strategy-observations']
 
 const nowIso = () => new Date().toISOString()
 const id = () => `r_${crypto.randomBytes(9).toString('hex')}`

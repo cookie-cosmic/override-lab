@@ -1,0 +1,14 @@
+.strategy-lab { display: grid; gap: 16px; min-width: 0; }
+.strategy-lab details { border-top: 1px solid var(--line, #34404c); margin-top: 12px; padding: 12px 0; }
+.strategy-lab summary { cursor: pointer; font-weight: 600; }
+.strategy-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 12px 0; }
+.strategy-profile { margin: 12px 0; }
+.strategy-lab fieldset { border: 1px solid var(--line, #34404c); margin-top: 12px; min-width: 0; }
+.strategy-lab input, .strategy-lab select { max-width: 100%; }
+.strategy-playbook { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.6; }
+.strategy-histogram { display: flex; align-items: end; gap: 3px; height: 140px; margin-top: 16px; }
+.strategy-histogram > div { flex: 1; background: var(--blue); border-radius: 3px 3px 0 0; }
+.strategy-field { display: block; width: min(100%, 480px); margin: auto; }
+.strategy-lab progress { width: 100%; }
+@media (max-width: 600px) { .strategy-lab .brief-grid { grid-template-columns: 1fr; } .strategy-lab .row { flex-wrap: wrap; } }
+@media print { .strategy-lab button, .strategy-lab input, .strategy-lab select { display: none; } .strategy-lab { color: black; } }

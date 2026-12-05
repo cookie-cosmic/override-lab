@@ -15,13 +15,16 @@
     "owner:totp": "node scripts/owner-totp.js",
     "owner:set": "node scripts/owner-set.js",
     "api:research": "node scripts/api-research.js",
-    "test:security": "node scripts/security-test.js"
+    "test:security": "node scripts/security-test.js",
+    "test:strategy": "node --test scripts/strategy-test.js",
+    "test:strategy:browser": "node scripts/strategy-browser-test.js"
   },
   "dependencies": {
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@vitejs/plugin-react": "^4.3.4",
     "vite": "^5.4.11"
   }
