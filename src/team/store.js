@@ -16,7 +16,7 @@ const PROFILE_KEY = 'override-lab:profile:v1'
 const TEAM_PREFIX = 'override-lab:team:'
 const USER_PREFIX = 'override-lab:user:'
 
-export const SEASON_LABEL = '2026-27 Override'
+export const SEASON_LABEL = 'Selected V5RC season'
 
 /** Trim, drop a leading #, remove spaces, upper-case. */
 export function normalizeTeamNumber(raw) {

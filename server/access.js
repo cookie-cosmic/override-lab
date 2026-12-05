@@ -212,17 +212,20 @@ let seasonCache = { at: 0, window: null }
  */
 export async function seasonWindow() {
   if (seasonCache.window && Date.now() - seasonCache.at < 60000) return seasonCache.window
-  let base = { name: '2026-27 Override', start: null, end: null }
+  let base = { name: 'Competition season', start: null, registrationEnd: null }
   try {
     const { currentSeason } = await import('./season.js')
     const s = await currentSeason()
-    if (s) base = { name: s.name || base.name, start: s.start || null, end: s.end || null }
+    if (s) base = { name: s.name || base.name, start: s.start || null, registrationEnd: s.end || null }
   } catch {
     /* season lookup is best-effort; the configured override still applies */
   }
   const override = process.env.SEASON_ENDS_AT ? new Date(process.env.SEASON_ENDS_AT) : null
-  const end = override && !Number.isNaN(override.getTime()) ? override.toISOString() : base.end
-  const window = { ...base, end, source: override ? 'SEASON_ENDS_AT' : base.end ? 'season calendar' : 'unset' }
+  // Registration metadata is not an authorization policy. Explicit chapter expiries
+  // and an explicit deployment-wide access deadline remain enforced independently.
+  const validOverride = override && !Number.isNaN(override.getTime())
+  const end = validOverride ? override.toISOString() : null
+  const window = { ...base, end, source: validOverride ? 'SEASON_ENDS_AT' : 'explicit chapter expiries only' }
   seasonCache = { at: Date.now(), window }
   return window
 }

@@ -6,7 +6,9 @@ import { summary, matchList, matchDetail, teamView, opponentView, onsiteView, me
 import { eventReport, teamReport } from './engine/report.js'
 import { loadRules, saveRules } from './engine/counters.js'
 import { RobotEvents, robotEventsToken } from './ingest/robotevents.js'
-import { currentSeason, inSeason, seasonMismatch, nameScore, programMismatch } from './season.js'
+import { currentSeason, selectedSeason, discoverSeasons, inSeason, seasonMismatch, nameScore, programMismatch } from './season.js'
+import { seasonSummary, seasonCapabilities } from './season-registry.js'
+import { handleSystem } from './system.js'
 import { teamHistory } from './history.js'
 import { parseMatchCsv, parseTeamCsv } from './ingest/csv.js'
 import { sendJson, sendText, readBody, num } from './util.js'
@@ -96,9 +98,9 @@ const eventCard = (e) => ({
 })
 
 /** Search inside the current season only. Never falls back to an older archive. */
-async function findInSeason({ q = '', team = '', token = null } = {}) {
+async function findInSeason({ q = '', team = '', token = null, seasonId = null } = {}) {
   const bearer = token || robotEventsToken()
-  const season = await currentSeason({ token })
+  const season = await selectedSeason(seasonId, { token: bearer })
   if (!bearer) {
     return {
       season,
@@ -165,6 +167,12 @@ export async function handleApi(req, res, url) {
 
   try {
     const access = await resolveAccess(req)
+    const requestSeason = () => selectedSeason(q.get('season'), { token: authToken })
+    if (parts[0] === 'system') return await handleSystem(req, res, parts, access)
+    if (parts[0] === 'seasons' && method === 'GET') {
+      const result = await discoverSeasons({ token: authToken })
+      return sendJson(res, 200, { ...result, ...seasonSummary(result.seasons), capabilities: result.seasons.map(s => ({ id: s.id, ...seasonCapabilities(s) })) })
+    }
 
     // The access hierarchy and the private workspace own their own routes.
     if (parts[0] === 'access') return await handleAccess(req, res, url, parts, q, method, access)
@@ -193,7 +201,7 @@ export async function handleApi(req, res, url) {
     // a public lookup, and private team work is never keyed by a typed-in number.
     if (parts[0] === 'teams' && parts[1] === 'lookup' && method === 'GET') {
       const number = normalizeTeam(q.get('number'))
-      const season = await currentSeason()
+      const season = await requestSeason()
       if (!number) return sendJson(res, 400, { error: 'team number required', number: null, season })
       if (!TEAM_NUMBER.test(number)) {
         return sendJson(res, 400, {
@@ -358,7 +366,7 @@ export async function handleApi(req, res, url) {
         const b = method === 'POST' ? await body(req) : {}
         const team = String(b.team || q.get('team') || '').trim().toUpperCase()
         const bearer = token
-        const season = await currentSeason({ token: clientToken || null })
+        const season = await selectedSeason(b.season || q.get('season'), { token: authToken })
         const wanted = String(b.scope || q.get('scope') || (team ? 'team' : 'season')).toLowerCase()
         const scope = wanted === 'team' ? 'team' : 'season'
         const text = String(b.q || q.get('q') || '').trim()
@@ -427,7 +435,7 @@ export async function handleApi(req, res, url) {
           notes
         })
       }
-      const season = await currentSeason()
+      const season = await requestSeason()
       return sendJson(res, 200, {
         season,
         token: Boolean(token),
@@ -440,7 +448,7 @@ export async function handleApi(req, res, url) {
       const out = await findInSeason({
         q: String(b.q ?? q.get('q') ?? '').trim(),
         team: String(b.team ?? q.get('team') ?? '').trim().toUpperCase(),
-        token: clientToken
+        token: clientToken, seasonId: b.season || q.get('season')
       })
       return sendJson(res, 200, out)
     }
@@ -454,7 +462,7 @@ export async function handleApi(req, res, url) {
       if (!competition) return sendJson(res, 400, { error: 'competition name or event SKU is required' })
 
       const token = authToken
-      const season = await currentSeason()
+      const season = await requestSeason()
       if (!token) {
         return sendJson(res, 400, {
           error: `reviewing ${season.name} needs a RobotEvents API token`,
@@ -469,7 +477,7 @@ export async function handleApi(req, res, url) {
       // An explicit pick, a pasted SKU, or a robotevents.com URL always wins.
       let sku = extractSku(b.pick) || extractSku(competition)
       if (!sku) {
-        const found = await findInSeason({ q: competition, team, token: clientToken })
+        const found = await findInSeason({ q: competition, team, token: clientToken, seasonId: q.get('season') })
         candidates = found.competitions
         if (!candidates.length) {
           return sendJson(res, 404, {
@@ -667,12 +675,13 @@ export async function handleApi(req, res, url) {
     if (parts[0] === 'history' && method === 'GET') {
       const team = String(q.get('team') || '').trim().toUpperCase()
       if (!team) return sendJson(res, 400, { error: 'team required' })
-      const profile = await teamHistory(team, { fresh: q.get('fresh') === '1', token: clientToken })
+      const profile = await teamHistory(team, { fresh: q.get('fresh') === '1', token: clientToken, seasonId: q.get('season') })
       return sendJson(res, 200, profile)
     }
 
     if (parts[0] === 'events' && parts.length === 1 && method === 'GET') {
-      return sendJson(res, 200, { events: db.listEvents() })
+      const season = q.get('season') ? await requestSeason() : null
+      return sendJson(res, 200, { events: db.listEvents().filter(e => !season || e.season === season.name), season })
     }
 
     if (parts[0] === 'ingest' && parts[1] === 'csv' && method === 'POST') {
@@ -714,7 +723,7 @@ export async function handleApi(req, res, url) {
       const provider = 'robotevents'
       if (!sku) return sendJson(res, 400, { error: 'sku is required' })
       const token = authToken
-      const season = await currentSeason()
+      const season = await requestSeason()
       if (!token) {
         return sendJson(res, 400, {
           error: `ingesting a ${season.name} event needs a RobotEvents token`,

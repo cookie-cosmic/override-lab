@@ -17,15 +17,17 @@ let browser
 try {
   browser = await chromium.launch({ channel: 'msedge', headless: true })
   const page = await browser.newPage()
-  const errors = [], lookups = []
+  const errors = [], lookups = [], lookupSeasons = []
   page.on('pageerror', error => errors.push(error.message))
   await page.route('**/api/**', async route => {
     const url = new URL(route.request().url())
     let body = {}
-    if (url.pathname.startsWith('/api/access')) body = { kind: 'team', team: '1A', features: ['simulation'], owner: false }
+    if (url.pathname === '/api/seasons') body = { seasons: [{ id: 9001, registryId: 'V5RC:9001', name: 'Synthetic Override fixture' }, { id: 9002, registryId: 'V5RC:9002', name: 'Synthetic Bridge fixture' }], activeCompetition: { id: 9001, name: 'Synthetic Override fixture' } }
+    else if (url.pathname.startsWith('/api/access')) body = { kind: 'team', team: '1A', features: ['simulation'], owner: false }
     else if (url.pathname === '/api/events') body = { events: [] }
     else if (url.pathname === '/api/history') {
       lookups.push(url.searchParams.get('team'))
+      lookupSeasons.push(url.searchParams.get('season'))
       body = { team: url.searchParams.get('team'), matches: 2, avgScore: 10, cv: 0.2 }
     } else if (url.pathname.startsWith('/api/workspace/')) body = { records: [], record: { id: 'synthetic-save' } }
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) })
@@ -56,6 +58,17 @@ try {
   await page.getByText('Saved privately to your authorized team workspace.', { exact: true }).waitFor()
   await page.setViewportSize({ width: 390, height: 844 })
   assert.equal(await page.locator('.strategy-lab').evaluate(el => el.scrollWidth <= el.clientWidth + 1), true, 'mobile page must not overflow horizontally')
+  await page.getByRole('combobox', { name: 'Competition season', exact: true }).selectOption('9002')
+  await page.getByText(/Game configuration pending for Synthetic Bridge fixture/).waitFor()
+  assert.equal(await page.getByRole('button', { name: 'Generate strategies', exact: true }).count(), 0, 'future game must never use Override tactics')
+  await page.getByRole('button', { name: 'Match Simulation', exact: true }).click()
+  const futureInput = page.locator('.content .team-input input').first()
+  await futureInput.fill('75019D'); await futureInput.press('Enter')
+  await page.waitForTimeout(200)
+  assert.ok(lookupSeasons.includes('9002'), 'selected season must reach the API and bypass other-season history cache')
+  await page.getByRole('combobox', { name: 'Competition season', exact: true }).selectOption('')
+  await page.waitForTimeout(200)
+  assert.equal(new URLSearchParams(page.url().split('?')[1] || '').get('season'), null, 'Automatic must clear explicit selection')
   assert.deepEqual(errors, [])
-  console.log('Browser checks passed: explicit lookup, full worker optimization, cancellation, playbook, private save interaction, and mobile overflow. API fixtures are synthetic; actual authorization is covered by security-test.js.')
+  console.log('Browser checks passed: explicit lookup, worker optimization, cancellation, playbook, save interaction, mobile layout, future-season capability gate, season-scoped history and automatic-season reset. APIs are synthetic fixtures; actual authorization is separately tested.')
 } finally { await browser?.close(); await new Promise(resolve => server.close(resolve)) }

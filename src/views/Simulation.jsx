@@ -4,7 +4,9 @@ import { useAccess } from '../access/AccessContext.jsx'
 import { Gate } from './AccessPanel.jsx'
 import Field from './Field.jsx'
 import MatchSim from './MatchSim.jsx'
-import { Badge } from '../components/ui.jsx'
+import { Badge, Note } from '../components/ui.jsx'
+import { useApi } from '../api.js'
+import { getSelectedSeason } from '../season/context.js'
 const StrategyLab = lazy(() => import('./StrategyLab.jsx'))
 
 const TABS = [
@@ -16,6 +18,10 @@ const TABS = [
 export default function Simulation({ query, sku }) {
   const { can, team: authorizedTeam } = useAccess()
   const { activeNumber } = useTeam()
+  const { data: registry } = useApi('/api/seasons')
+  const selected = getSelectedSeason()
+  const selectedRecord = selected ? registry?.seasons?.find(s => String(s.id) === selected) : registry?.activeCompetition
+  const gamePending = selected ? !/\boverride\b/i.test(selectedRecord?.name || '') : selectedRecord && !/\boverride\b/i.test(selectedRecord.name)
   const initial = TABS.some((t) => t.id === query?.get('tab')) ? query.get('tab') : 'field'
   const [tab, setTab] = useState(initial)
   useEffect(() => { setTab(initial) }, [initial])
@@ -37,9 +43,10 @@ export default function Simulation({ query, sku }) {
           </button>
         ))}
       </nav>
-      {tab === 'strategy' && <Gate feature="simulation" title="Strategy Lab"><Suspense fallback={<p role="status">Loading Strategy Lab…</p>}><StrategyLab key={`${authorizedTeam || activeNumber}:${query?.get('own') || ''}:${sku}:${query?.get('match') || ''}`} query={query} sku={sku} /></Suspense></Gate>}
+      {tab !== 'match' && gamePending && <Note>Game configuration pending for {selectedRecord?.name || 'this season'}. Team statistics, event browsing, private workspaces and statistical Match Simulation remain available. A reviewed game adapter is required for field simulation and tactical optimization.</Note>}
+      {tab === 'strategy' && !gamePending && <Gate feature="simulation" title="Strategy Lab"><Suspense fallback={<p role="status">Loading Strategy Lab…</p>}><StrategyLab key={`${authorizedTeam || activeNumber}:${query?.get('own') || ''}:${sku}:${query?.get('match') || ''}`} query={query} sku={sku} /></Suspense></Gate>}
 
-      {tab === 'field' && (
+      {tab === 'field' && !gamePending && (
         <Gate feature="fieldSimulator" title="Field & Strategy simulator">
           <Field query={query} />
         </Gate>

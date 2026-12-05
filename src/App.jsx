@@ -25,6 +25,8 @@ import { AccessProvider, useAccess } from './access/AccessContext.jsx'
 import { navigate, parseHash } from './router.js'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import { THEMES, useTheme } from './theme.js'
+import SeasonPicker from './components/SeasonPicker.jsx'
+import { getSelectedSeason } from './season/context.js'
 
 // Six primary destinations plus Settings. Everything else is a tab inside one of them.
 const NAV = [
@@ -478,6 +480,14 @@ function Shell() {
           </div>
 
           <div className="topbar-actions">
+            <SeasonPicker onChange={id => {
+              const q = new URLSearchParams(route.q.toString())
+              if (id) q.set('season', id); else q.delete('season')
+              for (const key of ['event', 'm', 'match', 'red', 'blue']) q.delete(key)
+              try { localStorage.removeItem('override-lab:event'); localStorage.removeItem('override-lab:event-name') } catch { /* optional preference */ }
+              setStoredEvent({ sku: null, name: null })
+              window.location.hash = `#/${view}?${q}`
+            }} />
             <button type="button" className="search-trigger" onClick={() => setPalette(true)} aria-label="Search tools, teams and events">
               <Icon name="search" size={16} />
               <span>Search</span>
@@ -506,7 +516,7 @@ function Shell() {
           </div>
         </header>
 
-        <main className="content page-enter" id="main-content" key={view}>
+        <main className="content page-enter" id="main-content" key={`${view}:${getSelectedSeason()}`}>
           <ErrorBoundary key={`${view}:${route.segs.join('/')}:${route.q.toString()}`}>
           {view === 'home' && (isChapter && !isTeam ? <Chapter query={route.q} /> : <Home query={route.q} />)}
           {view === 'teams' && <PublicTeams query={route.q} />}

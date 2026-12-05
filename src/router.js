@@ -1,5 +1,6 @@
 // Hash router shared by every page. Keeping it here (instead of inside App.jsx) means a view
 // can link to another without importing the whole app shell.
+import { getSelectedSeason } from './season/context.js'
 
 export function parseHash() {
   const raw = window.location.hash.replace(/^#\/?/, '')
@@ -9,6 +10,13 @@ export function parseHash() {
 }
 
 export function navigate(path) {
+  const season = getSelectedSeason()
+  if (season) {
+    const [pathname, query = ''] = String(path || '').split('?')
+    const q = new URLSearchParams(query)
+    if (!q.has('season')) q.set('season', season)
+    path = `${pathname}?${q}`
+  }
   const target = `#/${String(path || '').replace(/^#?\/?/, '')}`
   if (window.location.hash === target) return
   window.location.hash = target

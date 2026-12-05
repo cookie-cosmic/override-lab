@@ -1,13 +1,35 @@
 // Season gate.
 //
-// This build reviews the season being played *right now* and nothing else: older events are
-// rejected instead of silently analysed, and events that have not happened yet are listed as
-// schedule context but cannot be ingested. The season itself comes from the events API so the
-// game name ("Override" for 2026-27) is never hardcoded and stale.
+// Upstream discovery feeds the persistent registry. Explicit selected seasons support
+// historical queries; authorization continues to use the independent active-season policy.
 import { RobotEvents, robotEventsToken } from './ingest/robotevents.js'
+import { getSeason, listSeasons, registerSeasons, seasonSummary } from './season-registry.js'
 
 const CACHE_MS = 6 * 60 * 60 * 1000
 let cache = { at: 0, season: null }
+
+export async function discoverSeasons({ token = robotEventsToken(), refresh = false } = {}) {
+  const existing = listSeasons()
+  if (!token) return { seasons: existing, stale: true, status: 'credentials-required' }
+  const latestSync = Math.max(0, ...existing.map(s => Date.parse(s.syncedAt) || 0))
+  if (!refresh && existing.length && Date.now() - latestSync < CACHE_MS) return { seasons: existing, stale: false, status: 'cached' }
+  // Request-specific credentials must not consume another caller's in-flight credential partition.
+  const client = new RobotEvents(token)
+  try {
+    const rows = await client.paged('/seasons', {}, 20)
+    return { seasons: registerSeasons(rows), stale: false, status: 'synchronized' }
+  } catch (error) {
+    return { seasons: existing, stale: true, status: error.code || 'upstream-unavailable' }
+  }
+}
+
+export async function selectedSeason(id, { token = robotEventsToken() } = {}) {
+  if (!id) return currentSeason({ token })
+  let season = getSeason(id)
+  if (!season) { await discoverSeasons({ token }); season = getSeason(id) }
+  if (!season) throw Object.assign(new Error('Selected season is unavailable or unverified. Refresh season discovery.'), { status: 404 })
+  return season
+}
 
 /** VEX seasons turn over in the spring, so this fallback window is always the live one. */
 export function derivedSeason(now = new Date()) {
@@ -25,23 +47,16 @@ export async function currentSeason({ refresh = false, token: requestToken = nul
   // A key supplied for this request must also resolve the season. Otherwise a stale deployment
   // key makes a valid browser key see an empty season-wide schedule.
   const token = requestToken || robotEventsToken()
-  if (!token) return cache.season || derivedSeason()
+  if (!token) return cache.season || seasonSummary().activeCompetition || derivedSeason()
   if (!requestToken && !refresh && cache.season && Date.now() - cache.at < CACHE_MS) return cache.season
   try {
-    const client = new RobotEvents(token)
     // Two facts about this payload, both learned the hard way: `program[]` takes numeric ids
     // (a code answers 422), and seasons carry no `current` flag. So V5 is matched by program
     // code and the live season is the latest one that has already started.
-    const json = await client.get('/seasons', { per_page: 250 })
-    const codes = new Set(['V5RC', 'VRC'])
-    const list = (json.data || []).filter((s) => codes.has(String(s.program?.code || '').toUpperCase()))
-    const now = Date.now()
-    const started = list
-      .filter((s) => !Number.isNaN(Date.parse(s.start || '')) && Date.parse(s.start) <= now)
-      .sort((a, b) => Date.parse(b.start || 0) - Date.parse(a.start || 0))
-    const pick = started.find((s) => now <= Date.parse(s.end || '')) || started[0] || null
+    const result = await discoverSeasons({ token, refresh })
+    const pick = seasonSummary(result.seasons).activeCompetition
     const season = pick
-      ? { id: pick.id, name: pick.name, start: pick.start, end: pick.end, source: 'robotevents' }
+      ? { ...pick, stale: result.stale, source: 'robotevents' }
       : derivedSeason()
     if (!requestToken) cache = { at: Date.now(), season }
     return season
@@ -71,16 +86,16 @@ export function programMismatch(event) {
   return `that is a ${event.program?.name || code} event; this build only analyses VEX V5 Robotics Competition High School`
 }
 
-/** Reject an event that belongs to a different season, with a message that says which. */
+/** Reject a cross-season result rather than blending it into the selected context. */
 export function seasonMismatch(season, event) {
   if (!season || !event) return null
   if (event.seasonId != null && season.id != null) {
     return Number(event.seasonId) === Number(season.id)
       ? null
-      : `that event is from ${event.seasonName || 'a different season'}; this build only reviews ${season.name}`
+      : `that event is from ${event.seasonName || 'a different season'}; select its season instead of ${season.name}`
   }
   if (inSeason(season, event.start)) return null
-  return `that event ran ${String(event.start || '').slice(0, 10) || 'in a different season'}; this build only reviews ${season.name}`
+  return `that event ran ${String(event.start || '').slice(0, 10) || 'in a different season'}; select its season instead of ${season.name}`
 }
 
 /** Small name scorer, so a half-typed competition name still finds the event. */

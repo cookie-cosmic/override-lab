@@ -32,10 +32,11 @@ export default function PublicTeam({ team }) {
         <div>
           <div className="eyebrow">Public statistics</div>
           <h2 className="mono">{team}</h2>
-          <p className="small dim">{data.season || '2026–27 Override'} · official RobotEvents results</p>
+          <p className="small dim">{data.season || 'Season unavailable'} · official VEX Events results</p>
         </div>
         <Badge>public</Badge>
       </header>
+      {data.stale && <Note tone="warn">Cached results · upstream data is unavailable. Last successful update: {data.fetchedAt ? new Date(data.fetchedAt).toLocaleString() : 'unknown'}.</Note>}
 
       <div className="stat-grid">
         <Stat label="Record" value={`${data.wins ?? 0}–${data.losses ?? 0}–${data.ties ?? 0}`} sub={`${data.matches ?? 0} scored matches`} />

@@ -47,6 +47,7 @@ import {
 } from './access.js'
 import { hasFeature } from './access.js'
 import { PRIORS } from '../src/strategy/capabilities.js'
+import { selectedSeason } from './season.js'
 import {
   COLLECTIONS,
   bundle,
@@ -488,6 +489,7 @@ export async function handleWorkspace(req, res, url, parts, q, method, access) {
   const collection = seg[0]
   if (!COLLECTIONS.includes(collection)) return sendJson(res, 404, { error: 'unknown workspace collection' })
   if (collection.startsWith('strateg') && !hasFeature(access, 'simulation')) return sendJson(res, 403, { error: 'Simulation access required', code: 'feature_locked' })
+  const seasonId = collection.startsWith('strateg') && q.get('season') ? String((await selectedSeason(q.get('season'))).id) : null
 
   if (seg.length === 1 && method === 'GET') {
     const event = q.get('event') || null
@@ -495,11 +497,12 @@ export async function handleWorkspace(req, res, url, parts, q, method, access) {
       ? all('SELECT * FROM ws_records WHERE team_number = ? AND collection = ? AND event_sku = ? AND deleted_at IS NULL ORDER BY created_at', team, collection, event)
       : all('SELECT * FROM ws_records WHERE team_number = ? AND collection = ? AND deleted_at IS NULL ORDER BY created_at', team, collection)
     return sendJson(res, 200, {
-      records: rows.map((r) => ({ id: r.id, eventSku: r.event_sku, ...JSON.parse(r.data || '{}'), createdAt: r.created_at, updatedAt: r.updated_at }))
+      records: rows.map((r) => ({ id: r.id, eventSku: r.event_sku, ...JSON.parse(r.data || '{}'), createdAt: r.created_at, updatedAt: r.updated_at })).filter(r => !collection.startsWith('strateg') || (seasonId === null ? r.seasonId == null : String(r.seasonId) === seasonId))
     })
   }
   if (seg.length === 1 && method === 'POST') {
     const b = await body(req)
+    if (collection.startsWith('strateg')) b.seasonId = seasonId
     if (collection === 'strategies') {
       if (!b.result?.rulesVersion || !b.result?.modelVersion || !Array.isArray(b.result.finalists) || !b.result.finalists.length) return sendJson(res, 400, { error: 'A versioned simulation result is required' })
       const match = b.eventSku && b.matchKey ? getMatches(b.eventSku).find(m => m.match_key === b.matchKey) : null

@@ -88,7 +88,7 @@ export default function TeamLookup({ onConfirmed, autoFocus = false, compact = f
       teamId: c.id ?? null,
       verified,
       seasonStatus: c.schedule ? (c.schedule.total ? 'active' : 'none') : 'unknown',
-      seasonLabel: result?.season?.name || '2026-27 Override'
+      seasonLabel: result?.season?.name || 'Selected V5RC season'
     })
   }
 
@@ -201,7 +201,7 @@ export default function TeamLookup({ onConfirmed, autoFocus = false, compact = f
             </div>
             <div>
               <dt>Season</dt>
-              <dd>{result?.season?.name || '2026-27 Override'}</dd>
+              <dd>{result?.season?.name || 'Selected V5RC season'}</dd>
             </div>
           </dl>
 

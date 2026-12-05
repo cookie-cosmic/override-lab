@@ -6,7 +6,8 @@
 // opening the team lab or the onsite tab does not re-read the whole season every time.
 import * as db from './db.js'
 import { RobotEvents, robotEventsToken } from './ingest/robotevents.js'
-import { currentSeason } from './season.js'
+import { selectedSeason } from './season.js'
+import { seasonSummary } from './season-registry.js'
 import { mean, quantile, round, sd } from './util.js'
 
 const TTL = 6 * 60 * 60 * 1000
@@ -15,38 +16,45 @@ const MAX_MATCHES = 400
 
 const upper = (v) => String(v ?? '').trim().toUpperCase()
 
-export function cachedHistory(team) {
-  const row = db.get('SELECT data, fetched_at FROM team_history WHERE team = ?', upper(team))
+export function cachedHistory(team, seasonId = seasonSummary().activeCompetition?.id ?? null) {
+  if (seasonId == null) return null
+  const row = db.get('SELECT data, fetched_at FROM team_history WHERE team = ? AND season = ?', upper(team), String(seasonId))
   if (!row) return null
   try {
-    return { ...JSON.parse(row.data), fetchedAt: row.fetched_at, cached: true }
+    const profile = JSON.parse(row.data)
+    if (!profile || Array.isArray(profile) || String(profile.seasonId) !== String(seasonId) || (profile.team && upper(profile.team) !== upper(team)) || !Number.isFinite(profile.matches) || profile.matches < 0) return null
+    return { ...profile, fetchedAt: row.fetched_at, cached: true }
   } catch {
     return null
   }
 }
 
-export async function teamHistory(team, { fresh = false, token: supplied = null } = {}) {
+export async function teamHistory(team, { fresh = false, token: supplied = null, seasonId = null } = {}) {
   const number = upper(team)
   if (!number) throw Object.assign(new Error('team required'), { status: 400 })
-  const cached = cachedHistory(number)
+  const token = supplied || robotEventsToken()
+  const season = await selectedSeason(seasonId, { token })
+  const cached = cachedHistory(number, season.id)
   const age = cached ? Date.now() - Date.parse(cached.fetchedAt) : Infinity
   if (!fresh && cached && age < TTL) return cached
 
-  const season = await currentSeason()
   // A token pasted in the UI wins over the server's own, so a deployment without one still works.
-  const token = supplied || robotEventsToken()
   if (!token) {
     if (cached) return { ...cached, stale: true }
     throw Object.assign(new Error('team history needs a RobotEvents token — add one on the server or paste your own in the sidebar'), { status: 400 })
   }
 
   const client = new RobotEvents(token)
+  if (season.id == null) throw Object.assign(new Error('A verified season is required for team history'), { status: 503 })
   // The roster of an event already tells us the API id, so most lookups cost nothing extra.
-  let teamId = db.get('SELECT team_id FROM teams WHERE number = ? AND team_id IS NOT NULL LIMIT 1', number)?.team_id ?? null
-  if (!teamId) teamId = await client.teamIdFor(number)
+  let teamId = db.get('SELECT t.team_id FROM teams t JOIN events e ON e.sku=t.sku WHERE t.number = ? AND t.team_id IS NOT NULL AND e.season = ? LIMIT 1', number, season.name)?.team_id ?? null
+  try { if (!teamId) teamId = await client.teamIdFor(number) }
+  catch (error) { if (cached && ![401, 403].includes(error.status)) return { ...cached, stale: true, notes: ['Upstream team lookup unavailable; showing this season’s last successful record.'] }; throw error }
   if (!teamId) throw Object.assign(new Error(`RobotEvents does not know team ${number}`), { status: 404 })
 
-  const rows = await client.teamMatches(teamId, season.id)
+  let rows
+  try { rows = await client.teamMatches(teamId, season.id) }
+  catch (error) { if (cached && ![401, 403].includes(error.status)) return { ...cached, stale: true, notes: ['Upstream data unavailable; showing this season’s last successful record.'] }; throw error }
   const profile = profileFromTeamMatches(number, rows, season)
   // An empty profile is not worth caching: the team may be playing today.
   if (!profile.matches) return { ...profile, cached: false }

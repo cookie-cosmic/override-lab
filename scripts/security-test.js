@@ -390,6 +390,17 @@ async function main() {
     assert.equal(res.status, 400)
   })
 
+  await check('Infinity diagnostics and scheduler operations require server authorization', async () => {
+    assert.equal((await publicClient.get('/api/system/health')).status, 403)
+    assert.equal((await teamA.get('/api/system/health')).status, 403)
+    assert.equal((await publicClient.post('/api/system/jobs/run', {})).status, 403)
+    const res = await owner.get('/api/system/health')
+    assert.equal(res.status, 200)
+    assert.equal(res.body.database.healthy, true)
+    assert.equal(JSON.stringify(res.body).includes(OWNER_ENTRY), false)
+    assert.equal(JSON.stringify(res.body).includes(pinA), false)
+  })
+
   await check('suspending a team blocks new logins', async () => {
     await owner.patch('/api/access/teams/1234A', { status: 'suspended' })
     const res = await chapter2.post('/api/access/chapter/team', { team: '1234A', pin: pinB })
