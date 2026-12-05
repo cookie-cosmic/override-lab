@@ -208,6 +208,11 @@ function MatchPanel({ sku, matchKey, navigate }) {
         </div>
       </Card>
 
+      <Card title="Replay observations">
+        <Btn onClick={() => navigate(`simulation?${new URLSearchParams({ tab: 'replay', event: sku, match: matchKey })}`)}>Review match replay</Btn>
+        <p className="tiny dim">Open private telemetry or manual observations for this match. Availability of a recording is shown separately.</p>
+      </Card>
+
       {d.video && (
         <Card
           title="Stream"

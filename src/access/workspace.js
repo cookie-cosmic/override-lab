@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTeam } from '../team/TeamContext.jsx'
+import { useAccess } from './AccessContext.jsx'
 import { api, jdel, jpost } from '../api.js'
-
-const enc = encodeURIComponent
 
 /**
  * Reads and writes one private workspace collection.
@@ -11,24 +10,34 @@ const enc = encodeURIComponent
  * team number. `event` narrows the list to one tournament; the server keeps the record even
  * when it is filtered out.
  */
-export function useWorkspace(collection, event = null) {
+export function useWorkspace(collection, event = null, season = null) {
   const { active } = useTeam()
+  const access = useAccess()
   const team = active?.number
   const [state, setState] = useState({ records: [], loading: true, error: null })
+  const params = new URLSearchParams()
+  if (event) params.set('event', event)
+  if (season != null) params.set('season', String(season))
+  const endpoint = `/api/workspace/${collection}${params.size ? `?${params}` : ''}`
+  const scope = `${access.access.kind}:${access.team || ''}:${team || ''}:${endpoint}`
+  const current = useRef(scope), sequence = useRef(0)
+  current.current = scope
 
   const load = useCallback(async ({ quiet = false } = {}) => {
-    if (!quiet) setState((s) => ({ ...s, loading: true, error: null }))
+    const request = ++sequence.current
+    if (!quiet && current.current === scope) setState((s) => ({ ...s, records: s.scope === scope ? s.records : [], scope, loading: true, error: null }))
     try {
-      const out = await api(`/api/workspace/${collection}${event ? `?event=${enc(event)}` : ''}`)
-      setState({ records: out.records || [], loading: false, error: null })
+      const out = await api(endpoint)
+      if (current.current === scope && request === sequence.current) setState({ scope, records: out.records || [], loading: false, error: null })
     } catch (e) {
       // A background refresh that fails must not wipe what is already on screen.
-      if (!quiet) setState({ records: [], loading: false, error: e.message })
+      if (!quiet && current.current === scope && request === sequence.current) setState({ scope, records: [], loading: false, error: e.message })
     }
-  }, [collection, event, team])
+  }, [endpoint, scope])
 
   useEffect(() => {
     load()
+    return () => { sequence.current++ }
   }, [load])
 
   // Team records are shared: every device signed in to this team writes to the same rows. A
@@ -43,11 +52,11 @@ export function useWorkspace(collection, event = null) {
 
   const add = useCallback(
     async (data) => {
-      const out = await jpost(`/api/workspace/${collection}`, { ...data, eventSku: event || data.eventSku || null })
+      const out = await jpost(endpoint, { ...data, eventSku: event || data.eventSku || null })
       await load()
       return out.record
     },
-    [collection, event, load]
+    [endpoint, event, load]
   )
 
   const patch = useCallback(
@@ -67,7 +76,7 @@ export function useWorkspace(collection, event = null) {
     [collection, load]
   )
 
-  return { ...state, add, patch, drop, reload: load }
+  return { ...(state.scope === scope ? state : { records: [], loading: true, error: null }), add, patch, drop, reload: load }
 }
 
 export const TASK_PRIORITIES = ['high', 'normal', 'low']

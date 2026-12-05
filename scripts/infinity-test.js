@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Readable } from 'node:stream'
 import { EventsProvider } from '../server/providers/events.js'
 import { RobotEvents } from '../server/ingest/robotevents.js'
 import { validateGameDefinition, scoreDeclarativeGame } from '../shared/game-definition.js'
@@ -186,4 +187,26 @@ test('season Elo is chronological, reproducible and starts independently', () =>
   assert.equal(ties.backtest.matches, 0)
   assert.ok(a.teams.every(t => t.uncertainty === null), 'unimplemented uncertainty is never fabricated')
 })
+test('private replay persistence and corrections retain exact season context', async () => {
+  const { handleWorkspace } = await import('../server/routes-access.js')
+  const access = { kind: 'team', team: '91A', features: ['streamAnalysis'] }
+  const call = async (method, season, payload) => {
+    const url = new URL(`http://localhost/api/workspace/replays${season ? `?season=${season}` : ''}`)
+    const req = Readable.from(payload ? [Buffer.from(JSON.stringify(payload))] : []); req.headers = {}
+    let result
+    const res = { writeHead(status, headers) { this.status = status; assert.equal(headers['cache-control'], 'no-store') }, end(text) { result = { status: this.status, body: JSON.parse(text) } } }
+    await handleWorkspace(req, res, url, ['workspace', 'replays'], url.searchParams, method, access)
+    return result
+  }
+  const replay = seasonId => ({ formatVersion: 1, seasonId, durationSeconds: 10, rulesVersion: 'fixture', gameDefinitionVersion: 'fixture', source: { kind: 'manual' }, field: { width: 1, height: 1, units: 'normalized' }, robots: [] })
+  const earlier = await call('POST', '9001', { replay: replay('V5RC:9001') })
+  const newer = await call('POST', '9002', { replay: replay('9002') })
+  assert.equal(earlier.status, 200); assert.equal(newer.status, 200)
+  assert.equal((await call('GET', '9001')).body.records[0].id, earlier.body.record.id)
+  assert.equal((await call('GET', '9002')).body.records.length, 1)
+  assert.equal((await call('GET', null)).body.records.length, 0)
+  assert.equal((await call('POST', '9002', { replay: replay('9001') })).status, 400)
+  assert.equal((await call('POST', '9002', { replay: replay('9002'), correctionOf: earlier.body.record.id })).status, 400)
+})
+
 test.after(() => db.close())

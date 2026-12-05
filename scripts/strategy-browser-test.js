@@ -17,7 +17,7 @@ let browser
 try {
   browser = await chromium.launch({ channel: 'msedge', headless: true })
   const page = await browser.newPage()
-  const errors = [], lookups = [], lookupSeasons = []
+  const errors = [], lookups = [], lookupSeasons = [], replayWrites = []
   page.on('pageerror', error => errors.push(error.message))
   await page.route('**/api/**', async route => {
     const url = new URL(route.request().url())
@@ -27,13 +27,16 @@ try {
       skills: { combined: 42, driver: 22, autonomous: 20 }, awards: [{ key: 'fixture-award', name: 'Synthetic award', event: 'Synthetic event', sku: 'SYNTHETIC', season: 'Synthetic Override fixture', seasonId: 9001, verified: false }], highlight: null,
       shape: ['Alliance scoring', 'Match record', 'Robot skills', 'Consistency', 'Alliance margin', 'Recent form'].map((label, i) => ({ id: String(i), label, raw: i + 1, percentile: i === 3 ? null : 40 + i, cohortSize: 10, confidence: 'low', definition: 'Synthetic fixture metric', status: i === 3 ? 'insufficient data' : 'available' })),
       cohort: { label: 'Synthetic cohort', teams: 10 }, coverage: { note: 'Synthetic browser fixture; not real competition results.' }, stale: false, updatedAt: '2026-12-01' }
-    else if (url.pathname.startsWith('/api/access')) body = { kind: 'team', team: '1A', features: ['simulation'], owner: false }
+    else if (url.pathname.startsWith('/api/access')) body = { kind: 'team', team: '1A', features: ['simulation', 'streamAnalysis'], owner: false }
     else if (url.pathname === '/api/events') body = { events: [] }
     else if (url.pathname === '/api/history') {
       lookups.push(url.searchParams.get('team'))
       lookupSeasons.push(url.searchParams.get('season'))
       body = { team: url.searchParams.get('team'), matches: 2, avgScore: 10, cv: 0.2 }
-    } else if (url.pathname.startsWith('/api/workspace/')) body = { records: [], record: { id: 'synthetic-save' } }
+    } else if (url.pathname.startsWith('/api/workspace/')) {
+      if (url.pathname === '/api/workspace/replays' && route.request().method() === 'POST') replayWrites.push({ season: url.searchParams.get('season'), ...route.request().postDataJSON() })
+      body = { records: [], record: { id: 'synthetic-save' } }
+    }
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) })
   })
   await page.addInitScript(() => localStorage.setItem('override-lab:session', 'synthetic-browser-fixture'))
@@ -85,6 +88,25 @@ try {
   await page.getByRole('button', { name: 'Send four teams to Strategy Lab', exact: true }).click()
   await page.getByRole('heading', { name: 'Strategy Lab', exact: true }).waitFor()
   assert.equal(new URLSearchParams(page.url().split('?')[1]).get('blue'), '3C,4D')
+  await page.goto(base + '/#/simulation?tab=replay&season=9002')
+  await page.getByRole('heading', { name: 'Match Replay', exact: true }).waitFor()
+  const replay = { formatVersion: 1, seasonId: '9002', durationSeconds: 10, rulesVersion: 'synthetic-fixture', gameDefinitionVersion: 'synthetic-fixture', field: { width: 1, height: 1, units: 'normalized' }, source: { kind: 'manual', reviewed: false }, robots: [{ id: 'r1', team: '1A', alliance: 'red', positions: [{ t: 0, x: 0, y: 0 }, { t: 1, x: 1, y: 1 }] }], events: [] }
+  await page.getByLabel('Import replay JSON', { exact: true }).setInputFiles({ name: 'synthetic-replay.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(replay)) })
+  await page.getByRole('img', { name: 'Replay coordinate frame with known robot positions', exact: true }).waitFor()
+  await page.getByLabel('Replay timeline', { exact: true }).fill('5')
+  await page.getByText('1A: unknown at this time', { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Save replay revision', exact: true }).click()
+  await page.getByText('Replay revision saved privately to your team workspace.', { exact: true }).waitFor()
+  assert.equal(replayWrites[0].season, '9002'); assert.equal(replayWrites[0].replay.source.kind, 'manual')
+  await page.getByText('Add a position observation', { exact: true }).click()
+  await page.getByLabel('Observation time (seconds)', { exact: true }).fill('2')
+  await page.getByLabel('Observed x', { exact: true }).fill('0.4'); await page.getByLabel('Observed y', { exact: true }).fill('0.6')
+  await page.getByRole('button', { name: 'Add observation', exact: true }).click()
+  await page.getByLabel('Replay timeline', { exact: true }).fill('2')
+  await page.getByText('1A: known/interpolated', { exact: true }).waitFor()
+  assert.equal(await page.locator('.replay-lab').evaluate(el => el.scrollWidth <= el.clientWidth + 1), true, 'replay must fit mobile viewport')
+  await page.getByRole('combobox', { name: 'Competition season', exact: true }).selectOption('9001')
+  assert.equal(await page.getByRole('heading', { name: 'Replay review', exact: true }).count(), 0, 'season change clears locally imported private replay')
   assert.deepEqual(errors, [])
-  console.log('Browser checks passed: lookup, worker optimization, cancellation, save, mobile layout, season gates/isolation/reset, dossier radar, Trophy Shelf, multi-team comparison and simulation transfer. APIs are synthetic fixtures; authorization is separately tested.')
+  console.log('Browser checks passed: lookup, worker optimization, cancellation, save, mobile layout, season gates/isolation/reset, dossier radar, Trophy Shelf, comparison, simulation transfer and future-season replay import/scrubbing/private save/reset. APIs are synthetic fixtures; authorization is separately tested.')
 } finally { await browser?.close(); await new Promise(resolve => server.close(resolve)) }

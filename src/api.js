@@ -83,7 +83,7 @@ export async function api(path, opts = {}) {
     path = `${pathname}?${params}`
   }
   const season = getSelectedSeason()
-  if (season && (/^\/api\/(history|rankings|teams\/(?:lookup|dossier)|season(?:\/|$)|find|resolve|ingest|workspace\/(?:strategies|strategy-observations))(?:\b|\/)/.test(path) || /^\/api\/events(?:\?|$)/.test(path))) {
+  if (season && (/^\/api\/(history|rankings|teams\/(?:lookup|dossier)|season(?:\/|$)|find|resolve|ingest|workspace\/(?:strategies|strategy-observations|replays))(?:\b|\/)/.test(path) || /^\/api\/events(?:\?|$)/.test(path))) {
     const [pathname, query = ''] = path.split('?')
     const params = new URLSearchParams(query)
     if (!params.has('season')) params.set('season', season)

@@ -8,11 +8,13 @@ import { Badge, Note } from '../components/ui.jsx'
 import { useApi } from '../api.js'
 import { getSelectedSeason } from '../season/context.js'
 const StrategyLab = lazy(() => import('./StrategyLab.jsx'))
+const ReplayLab = lazy(() => import('./ReplayLab.jsx'))
 
 const TABS = [
   { id: 'field', label: 'Field & Strategy', feature: 'fieldSimulator' },
   { id: 'match', label: 'Match Simulation', feature: 'simulation' },
-  { id: 'strategy', label: 'Strategy Lab', feature: 'simulation' }
+  { id: 'strategy', label: 'Strategy Lab', feature: 'simulation' },
+  { id: 'replay', label: 'Match Replay', feature: 'streamAnalysis' }
 ]
 
 export default function Simulation({ query, sku }) {
@@ -43,7 +45,8 @@ export default function Simulation({ query, sku }) {
           </button>
         ))}
       </nav>
-      {tab !== 'match' && gamePending && <Note>Game configuration pending for {selectedRecord?.name || 'this season'}. Team statistics, event browsing, private workspaces and statistical Match Simulation remain available. A reviewed game adapter is required for field simulation and tactical optimization.</Note>}
+      {['field', 'strategy'].includes(tab) && gamePending && <Note>Game configuration pending for {selectedRecord?.name || 'this season'}. Team statistics, event browsing, private workspaces, Match Replay and statistical Match Simulation remain available. A reviewed game adapter is required for field simulation and tactical optimization.</Note>}
+      {tab === 'replay' && <Gate feature="streamAnalysis" title="Match Replay"><Suspense fallback={<p role="status">Loading Match Replay…</p>}><ReplayLab key={`${authorizedTeam || activeNumber}:${selected || ''}:${sku || ''}`} sku={sku} matchKey={query?.get('match')} seasonId={selected || selectedRecord?.id || null} /></Suspense></Gate>}
       {tab === 'strategy' && !gamePending && <Gate feature="simulation" title="Strategy Lab"><Suspense fallback={<p role="status">Loading Strategy Lab…</p>}><StrategyLab key={`${authorizedTeam || activeNumber}:${query?.get('own') || ''}:${sku}:${query?.get('match') || ''}`} query={query} sku={sku} /></Suspense></Gate>}
 
       {tab === 'field' && !gamePending && (

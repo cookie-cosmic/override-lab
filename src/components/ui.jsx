@@ -111,10 +111,13 @@ export function Btn({ children, onClick, variant = '', size = '', type = 'button
 }
 
 export function Field({ label, hint, children }) {
+  const generatedId = React.useId()
+  const control = React.isValidElement(children) && ['input', 'select', 'textarea'].includes(children.type)
+  const controlId = control ? children.props.id || generatedId : undefined
   return (
     <div className="field">
-      {label && <label>{label}</label>}
-      {children}
+      {label && <label htmlFor={controlId}>{label}</label>}
+      {control ? React.cloneElement(children, { id: controlId }) : children}
       {hint && <span className="hint">{hint}</span>}
     </div>
   )

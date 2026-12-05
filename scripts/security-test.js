@@ -403,6 +403,38 @@ async function main() {
     assert.equal((await teamA.patch(`/api/workspace/strategy-observations/${observation.body.record.id}`, { value: 9 })).status, 409)
   })
 
+  await check('private replays enforce feature gates, immutable revisions and ownership', async () => {
+    const replay = { formatVersion: 1, durationSeconds: 10, rulesVersion: 'test-only', gameDefinitionVersion: 'test-only', source: { kind: 'manual', reviewed: true }, field: { width: 1, height: 1, units: 'normalized' }, robots: [], events: [], officialResult: { red: 10, blue: 5, verified: true } }
+    const saved = await teamA.post('/api/workspace/replays', { replay, title: 'private-replay-sentinel', id: 'forged-id', review: { team: '1234A' } })
+    assert.equal(saved.status, 200)
+    const record = saved.body.record
+    assert.notEqual(record.id, 'forged-id'); assert.equal(record.replay.officialResult.verified, false); assert.equal(record.review.team, '75019D')
+    assert.equal((await publicClient.get('/api/workspace/replays')).status, 401)
+    const freshChapter = await publicClient.post('/api/access/chapter', { code: chapterCode })
+    assert.ok([401, 403].includes((await client(freshChapter.body.token).get('/api/workspace/replays')).status))
+    const teamB = client(teamTokenB)
+    assert.equal((await teamB.get('/api/workspace/replays')).status, 403)
+    assert.equal((await teamB.get('/api/workspace/all')).body.collections.replays, undefined)
+    await owner.patch('/api/access/teams/1234A', { features: ['scouting', 'streamAnalysis'] })
+    assert.deepEqual((await teamB.get('/api/workspace/replays')).body.records, [])
+    assert.equal((await teamB.get('/api/workspace/replays?team=75019D')).status, 403)
+    assert.equal((await teamB.post('/api/workspace/replays', { replay, correctionOf: record.id })).status, 404)
+    assert.equal((await teamB.del(`/api/workspace/replays/${record.id}`)).status, 404)
+    assert.equal((await teamA.patch(`/api/workspace/replays/${record.id}`, { replay })).status, 409)
+    assert.equal((await teamA.post('/api/workspace/replays', { replay: { ...replay, matchKey: 'changed' }, correctionOf: record.id })).status, 400)
+    const correction = await teamA.post('/api/workspace/replays', { replay, correctionOf: record.id })
+    assert.equal(correction.status, 200); assert.equal(correction.body.record.correctionOf, record.id)
+    assert.equal((await teamA.get('/api/workspace/replays')).body.records.length, 2)
+    assert.equal((await teamA.post('/api/workspace/replays', { replay: { ...replay, seasonId: 'V5RC:9001' } })).status, 400)
+    await owner.patch('/api/access/teams/1234A', { features: ['scouting'] })
+  })
+
+  await check('replay validation rejects malformed and falsely official simulation data', async () => {
+    assert.equal((await teamA.post('/api/workspace/replays', { replay: {} })).status, 400)
+    const replay = { formatVersion: 1, durationSeconds: 10, rulesVersion: 'test-only', gameDefinitionVersion: 'test-only', source: { kind: 'simulated' }, field: { width: 1, height: 1, units: 'normalized' }, robots: [], officialResult: { verified: true } }
+    assert.equal((await teamA.post('/api/workspace/replays', { replay })).status, 400)
+  })
+
   await check('owner can inspect any team workspace without a PIN', async () => {
     const res = await owner.get('/api/workspace/all?team=75019D')
     assert.equal(res.status, 200)

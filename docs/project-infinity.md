@@ -37,7 +37,9 @@ Implementation order:
 | Official rules intelligence | Official-host URL/redirect restrictions, bounded fetches, hashes, version/date extraction, preserved source versions, owner metadata review and a durable discovery job | Direct index fetch returned 403; no bypass. Complete scoring extraction and activation validation remain pending |
 | Feature degradation | Unsupported selected games withhold Override field/tactical tools; generic statistics remain separate | Centralize every legacy season-dependent feature |
 | Privacy | Workspace-scoped scouting store, request-local analysis scope and cache keys, public exclusion, owner-only legacy review | Complete platform-wide privacy audit, offline private-data policy |
-| Recordings/replay/CV | Existing functionality preserved | New universal discovery, indexing, replay and capture roadmap remains incomplete |
+| Recordings | Existing stream links/alignment preserved | Universal automatic discovery and reviewed match indexing remain incomplete |
+| Replay | Shared validated format; private JSON import/export, manual annotation, observed/telemetry/simulated playback, local video, timeline/speed/robot/trail/density controls, season isolation and immutable corrections | Game-specific field assets, scoring-event semantics, representative optimizer traces and evidence promotion |
+| Capture/CV | Local video review without upload | Capture, tracking, calibration, CV processing and retention jobs remain incomplete |
 | Practice/watchlists | Existing tools preserved | New season-aware universal workflows remain incomplete |
 
 ## Architecture and files
@@ -53,12 +55,14 @@ Implementation order:
 - `server/season-ratings.js`, `src/views/SeasonRankings.jsx`, existing Intelligence Analytics: archive-only Elo and regional summaries. Missing uncertainty is null, never a fabricated interval.
 - `server/request-context.js`, `server/analytics.js`, `server/db.js`, `server/routes.js`, `server/routes-access.js`: scoped private scouting and public/private analysis separation.
 - `src/views/Owner.jsx`: owner diagnostics and explicit review of unowned legacy scouting.
+- `shared/replay.js`, `src/components/ReplayPlayer.jsx`, `src/views/ReplayLab.jsx`: portable replay validation and generic playback in Simulation/Match Replay; linked from match details. Unknown games do not inherit Override geometry or timing.
+- `src/access/workspace.js`: stale private responses are discarded on context changes; replay lists explicitly select the automatically discovered season.
 - `.github/workflows/infinity-season-sync.yml`: six-hour external scheduler, disabled unless explicitly configured.
 - Tests: `scripts/infinity-test.js`, `scouting-isolation-test.js`, and extended browser, HTTP access and event regression suites.
 
 ## Persistence and additive migrations
 
-Startup creates `season_registry`, `season_registry_audit`, `sync_jobs`, `rules_sources` and `workspace_scouting`, following the repository's existing SQLite migration pattern. Existing tables and rows are not reset. Private simulation/observation records accept season context in their existing store. Legacy unscoped records are not assumed to belong to a future season.
+Startup creates `season_registry`, `season_registry_audit`, `sync_jobs`, `rules_sources` and `workspace_scouting`, following the repository's existing SQLite migration pattern. Existing tables and rows are not reset. Private simulation/observation/replay records accept season context in the existing `ws_records` store. Replay corrections append a new record with an owning-workspace-only parent reference, retaining season/event/match context. Legacy unscoped records are not assumed to belong to a future season.
 
 The same backend-only SQLite snapshot goes to the existing Supabase project. No new Supabase project, browser role grant or remote SQL migration was made. Supabase guidance informed retaining existing RLS/service-role separation; the new tables remain inside the protected snapshot rather than exposing a new Data API surface.
 
@@ -71,12 +75,13 @@ Baseline: build and existing 41 HTTP security checks passed before implementatio
 Current executed checks:
 
 - Production Vite build: passed.
-- Infinity foundation/analytics tests: 18 passed, including future-season discovery, preservation, corrections, lease recovery, outages, cache isolation, different-game scoring, expiry policy, awards, dossiers and Elo.
+- Infinity foundation/analytics tests: 19 passed, including future-season discovery, preservation, corrections, lease recovery, outages, cache isolation, different-game scoring, expiry policy, awards, dossiers, Elo and replay season isolation.
 - Rules intelligence tests: 5 passed, including distinct release/effective dates, allowed-host redirects, bounded/hash-checked sources, version retention, metadata-only review and access-denial handling.
 - Existing Strategy Lab unit/data tests: 17 passed. Synthetic Quick optimization including sensitivity measured approximately 4.7 seconds per run on this machine.
-- HTTP access/security suite: 43 passed, including scoped scouting, public exclusion, forged-workspace attempts and unchanged owning-team private analysis.
+- HTTP access/security suite: 46 passed, including scoped scouting, public exclusion, forged-workspace attempts, owning-team private analysis, replay feature/ownership gates, immutable corrections and rejection of client scoring certification.
+- Replay contract tests: 5 passed, including source provenance, unknown intervals, bounded interpolation, malformed/oversized input, allowed video origins and dense trajectory lookup.
 - Focused scouting regression: 3 passed; the original unauthenticated disclosure was reproduced before the fix, and legacy data remains preserved.
-- Real bundled browser/worker flow with synthetic APIs: passed for input behavior, optimization, cancellation, saves, mobile, future-game gating, context reset, radar, awards, comparisons and transfer.
+- Real bundled browser/worker flow with synthetic APIs: passed for input behavior, optimization, cancellation, saves, mobile, future-game gating, context reset, radar, awards, comparisons, transfer and future-season replay import/scrubbing/private save/reset. Native Field labels now reference their controls for accessible interaction.
 - Existing event regressions passed, including all 14 rankings and skills fixture rows.
 - Existing snapshot and HTTP recovery tests passed earlier in this execution. No live database disruption tests were performed.
 
@@ -92,7 +97,7 @@ The small rules core has been checked against a synthetic structurally different
 
 ## Performance and cost assumptions
 
-Measured build output at this checkpoint: approximately 498 kB main JavaScript before gzip and 148 kB gzip, plus the lazy Strategy Lab/worker bundles. Simple foundation/analytics fixture tests complete in well under a second; that is not a production-load benchmark. Private analysis caches are bounded to 64 event/workspace entries. Provider caches are bounded per credential partition and simultaneous requests are capped at two.
+Measured build output at this checkpoint: approximately 501 kB main JavaScript before gzip and 149 kB gzip, plus lazy Replay Lab (16.4 kB / 6.3 kB gzip) and Strategy Lab/worker bundles. Vite warns about the main chunk exceeding 500 kB; this is a performance limitation, not a failed build. Simple foundation/analytics fixture tests complete in well under a second; that is not a production-load benchmark. Private analysis caches are bounded to 64 event/workspace entries. Provider caches are bounded per credential partition and simultaneous requests are capped at two. Replay files are bounded to 2 MiB and 50,000 positions; rendering uses bounded trails and density samples, and position lookup uses binary search.
 
 The external scheduler plans four invocations/day. With a 180-second HTTP limit that is at most about 360 runner minutes per 30-day month if each invocation reaches the limit; normal invocation duration remains unmeasured without credentials. Each discovery is capped at 20 upstream pages, excluding independent user requests and retries. Core functionality adds no paid AI dependency. Existing hosting/database/Actions quotas and actual archive sizes determine cost; no unlimited-free or dollar-cost claim is made.
 
