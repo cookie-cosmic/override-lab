@@ -67,7 +67,7 @@ Historical chronological backtesting, real-match calibration, model rollback reg
 
 There are no existing lint/type-check scripts in package.json. Build success is not reported as a lint or type-check pass. Browser fixtures verify behavior, not live RobotEvents access or actual backend authorization; the separate HTTP security tests cover authorization.
 
-Initial local Quick optimization was about 3.4 seconds before sensitivity was added. Final measurements should use the current test output and browser run, hardware dependent. No backtesting results are available. Npm install reported two dependency advisories in the existing Vite toolchain; no unrelated forced major upgrade was performed.
+Local Quick optimization including sensitivity measured about 5.0 seconds per run over two reproducibility runs. This is hardware dependent, using synthetic prior-only fixtures. No backtesting results are available. Npm install reported two dependency advisories in the existing Vite toolchain; no unrelated forced major upgrade was performed.
 
 ## Deployment and rollback
 

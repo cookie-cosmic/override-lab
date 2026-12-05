@@ -16,7 +16,7 @@ export const PRIORS = Object.freeze({
 export function capabilityProfile(team, { history = null, observations = [], revision = 'current', now = new Date().toISOString(), assumptions = {} } = {}) {
   const metrics = {}
   for (const [key, prior] of Object.entries(PRIORS)) {
-    const rows = observations.filter(o => o.team === team && o.revision === revision && o.metric === key && Number.isFinite(o.value) && Date.parse(o.at) <= Date.parse(now))
+    const rows = observations.filter(o => o.team === team && o.revision === revision && o.metric === key && Number.isFinite(o.value) && (prior.family === 'beta' ? o.value >= 0 && o.value <= 1 : o.value > 0 && o.value <= 120) && Date.parse(o.at) <= Date.parse(now))
     const weights = rows.map(o => Math.exp(-Math.max(0, Date.parse(now) - Date.parse(o.at)) / (30 * 86400000)))
     const distribution = { ...prior }
     if (prior.family === 'beta') rows.forEach((o, i) => { if (o.value >= 0 && o.value <= 1) { distribution.alpha += o.value * weights[i]; distribution.beta += (1 - o.value) * weights[i] } })

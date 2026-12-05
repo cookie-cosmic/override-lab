@@ -134,6 +134,7 @@ export default function StrategyLab({ query, sku }) {
     </Card>
     {result && <>
       <Card title="Compared strategies" subtitle={`${result.confidence} evidence confidence · ${elapsed == null ? '' : `${(elapsed / 1000).toFixed(1)} s computation`} · independent validation seeds`}>
+        {result.confidence === 'low' && <Note tone="warn">Insufficient robot-level evidence to establish the best real-world tactic. These results compare stated assumptions; gather scouting observations before treating the ranking as a team recommendation.</Note>}
         <div className="stat-grid"><Stat label="Baseline win" value={pct(result.baseline.win)} /><Stat label="Recommended win" value={pct(best.win)} /><Stat label="Modeled difference" value={`${(result.improvement * 100).toFixed(1)} pp`} /><Stat label="Win / tie / loss" value={`${pct(best.win)} / ${pct(best.tie)} / ${pct(best.loss)}`} /><Stat label="Expected red – blue" value={`${fmt(best.red)} – ${fmt(best.blue)}`} /><Stat label="90% margin interval" value={`${fmt(best.interval[0])} to ${fmt(best.interval[1])}`} /></div>
         <p className="tiny dim">Monte Carlo sampling interval: {pct(best.sampling95[0])}–{pct(best.sampling95[1])}. This measures computational precision. Capability priors and missing physics create additional model uncertainty; prediction accuracy is unknown.</p>
         {reference != null && <p className="tiny">Difference from first What-If run: {((best.win - reference) * 100).toFixed(1)} percentage points.</p>}

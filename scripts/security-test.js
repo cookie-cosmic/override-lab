@@ -372,6 +372,10 @@ async function main() {
     assert.equal((await owner.get('/api/workspace/strategies?team=1234A')).body.records.length, 0)
     assert.equal((await teamA.get('/api/workspace/strategies')).body.records.length, 1)
     assert.equal((await teamA.post('/api/workspace/strategies', {})).status, 400)
+    assert.equal((await teamA.post('/api/workspace/strategy-observations', { team: '1A', metric: 'toggleSuccess', value: 9, revision: 'current', at: new Date().toISOString() })).status, 400)
+    const observation = await teamA.post('/api/workspace/strategy-observations', { team: '1A', metric: 'toggleSuccess', value: 1, revision: 'current', at: new Date().toISOString() })
+    assert.equal(observation.status, 200)
+    assert.equal((await teamA.patch(`/api/workspace/strategy-observations/${observation.body.record.id}`, { value: 9 })).status, 409)
   })
 
   await check('owner can inspect any team workspace without a PIN', async () => {

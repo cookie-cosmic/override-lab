@@ -46,6 +46,7 @@ import {
   verifyTotp
 } from './access.js'
 import { hasFeature } from './access.js'
+import { PRIORS } from '../src/strategy/capabilities.js'
 import {
   COLLECTIONS,
   bundle,
@@ -505,13 +506,16 @@ export async function handleWorkspace(req, res, url, parts, q, method, access) {
       b.predictionRecordedBeforeResult = Boolean(match && match.red_score == null && match.blue_score == null)
       b.recordedAt = new Date().toISOString()
     }
-    if (collection === 'strategy-observations' && (!b.team || !b.metric || !Number.isFinite(b.value) || !b.revision || !Number.isFinite(Date.parse(b.at)))) return sendJson(res, 400, { error: 'A team, metric, finite value, revision and timestamp are required' })
+    if (collection === 'strategy-observations') {
+      const prior = Object.hasOwn(PRIORS, b.metric || '') ? PRIORS[b.metric] : null
+      if (!/^[0-9]{1,5}[A-Z]?$/.test(b.team || '') || !prior || !Number.isFinite(b.value) || !b.revision || String(b.revision).length > 80 || !Number.isFinite(Date.parse(b.at)) || Date.parse(b.at) > Date.now() + 60000 || (prior.family === 'beta' ? b.value < 0 || b.value > 1 : b.value <= 0 || b.value > 120)) return sendJson(res, 400, { error: 'A valid team, supported metric/value, robot revision and observation timestamp are required' })
+    }
     const record = create(team, collection, b)
     if (collection.startsWith('strateg')) audit({ actorKind: access.kind, team, action: 'strategy.record.created', detail: { id: record.id, collection } })
     return sendJson(res, 200, { record })
   }
   if (seg[1] && (method === 'PATCH' || method === 'PUT')) {
-    if (collection === 'strategies') return sendJson(res, 409, { error: 'Saved predictions are immutable; save a new run' })
+    if (collection.startsWith('strateg')) return sendJson(res, 409, { error: 'Strategy evidence and predictions are immutable; append a new record' })
     return sendJson(res, 200, { record: update(team, collection, seg[1], await body(req)) })
   }
   if (seg[1] && method === 'DELETE') {
