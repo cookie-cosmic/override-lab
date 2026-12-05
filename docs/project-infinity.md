@@ -33,7 +33,8 @@ Implementation order:
 | Ratings | Reuses chronological Elo with independent season priors, source-content cache invalidation, archive standings, grade/region filters and paginated UI | TrueSkill-equivalent uncertainty, DPR/CCWM/CCVM definitions, robust corrections/DQ/surrogate semantics and global coverage |
 | Region intelligence | Archive population, median/upper-quartile Elo withheld below five teams | Connectivity-adjusted strength and reliable interregional uncertainty |
 | Backtesting | Chronological pre-match binary replay metrics against 50% baseline on available archive | Broader chronological holdout evaluation, calibration and correction-publication timestamps |
-| Game definitions | Small declarative validator/scorer, conservation and novel-mechanic rejection, different-layout synthetic fixture | Unified production adapters, authoritative examples/effective dates and all existing scoring consumers |
+| Game definitions | Small declarative validator/scorer, conservation and novel-mechanic rejection, different-layout synthetic fixture | Unified production adapters, authoritative scoring examples and all existing scoring consumers |
+| Official rules intelligence | Official-host URL/redirect restrictions, bounded fetches, hashes, version/date extraction, preserved source versions, owner metadata review and a durable discovery job | Direct index fetch returned 403; no bypass. Complete scoring extraction and activation validation remain pending |
 | Feature degradation | Unsupported selected games withhold Override field/tactical tools; generic statistics remain separate | Centralize every legacy season-dependent feature |
 | Privacy | Workspace-scoped scouting store, request-local analysis scope and cache keys, public exclusion, owner-only legacy review | Complete platform-wide privacy audit, offline private-data policy |
 | Recordings/replay/CV | Existing functionality preserved | New universal discovery, indexing, replay and capture roadmap remains incomplete |
@@ -47,6 +48,7 @@ Implementation order:
 - `src/season/context.js`, `src/components/SeasonPicker.jsx`, `src/api.js`, `src/router.js`, `src/App.jsx`: shared selected-season context and navigation.
 - `server/history.js`, `src/team/history-cache.js`, `src/team/data.js`: exact season scoping and last-known-good history behavior.
 - `shared/game-definition.js`: declarative fixture-compatible rules core; no arbitrary source execution or automatic production activation.
+- `server/rules-intelligence.js`: source discovery and metadata review, explicitly separate from scoring approval. Access denials pause scheduled source requests pending review.
 - `server/team-dossier.js`, `src/components/TeamDossier.jsx`, public/event Team Lab integration: public evidence only. Normalized comparisons require known matching grade and at least five cohort values.
 - `server/season-ratings.js`, `src/views/SeasonRankings.jsx`, existing Intelligence Analytics: archive-only Elo and regional summaries. Missing uncertainty is null, never a fabricated interval.
 - `server/request-context.js`, `server/analytics.js`, `server/db.js`, `server/routes.js`, `server/routes-access.js`: scoped private scouting and public/private analysis separation.
@@ -56,7 +58,7 @@ Implementation order:
 
 ## Persistence and additive migrations
 
-Startup creates `season_registry`, `season_registry_audit`, `sync_jobs` and `workspace_scouting`, following the repository's existing SQLite migration pattern. Existing tables and rows are not reset. Private simulation/observation records accept season context in their existing store. Legacy unscoped records are not assumed to belong to a future season.
+Startup creates `season_registry`, `season_registry_audit`, `sync_jobs`, `rules_sources` and `workspace_scouting`, following the repository's existing SQLite migration pattern. Existing tables and rows are not reset. Private simulation/observation records accept season context in their existing store. Legacy unscoped records are not assumed to belong to a future season.
 
 The same backend-only SQLite snapshot goes to the existing Supabase project. No new Supabase project, browser role grant or remote SQL migration was made. Supabase guidance informed retaining existing RLS/service-role separation; the new tables remain inside the protected snapshot rather than exposing a new Data API surface.
 
@@ -70,6 +72,7 @@ Current executed checks:
 
 - Production Vite build: passed.
 - Infinity foundation/analytics tests: 18 passed, including future-season discovery, preservation, corrections, lease recovery, outages, cache isolation, different-game scoring, expiry policy, awards, dossiers and Elo.
+- Rules intelligence tests: 5 passed, including distinct release/effective dates, allowed-host redirects, bounded/hash-checked sources, version retention, metadata-only review and access-denial handling.
 - Existing Strategy Lab unit/data tests: 17 passed. Synthetic Quick optimization including sensitivity measured approximately 4.7 seconds per run on this machine.
 - HTTP access/security suite: 43 passed, including scoped scouting, public exclusion, forged-workspace attempts and unchanged owning-team private analysis.
 - Focused scouting regression: 3 passed; the original unauthenticated disclosure was reproduced before the fix, and legacy data remains preserved.

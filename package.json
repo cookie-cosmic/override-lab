@@ -19,7 +19,8 @@
     "test:strategy": "node --test scripts/strategy-test.js",
     "test:strategy:browser": "node scripts/strategy-browser-test.js",
     "test:infinity": "node --test scripts/infinity-test.js",
-    "test:scouting-isolation": "node --test scripts/scouting-isolation-test.js"
+    "test:scouting-isolation": "node --test scripts/scouting-isolation-test.js",
+    "test:rules-intelligence": "node --test scripts/rules-intelligence-test.js"
   },
   "dependencies": {
     "react": "^18.3.1",

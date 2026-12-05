@@ -425,6 +425,13 @@ async function main() {
     assert.equal(JSON.stringify(res.body).includes(OWNER_ENTRY), false)
     assert.equal(JSON.stringify(res.body).includes(pinA), false)
   })
+  await check('rules source review remains owner-only and cannot activate scoring', async () => {
+    assert.equal((await publicClient.get('/api/system/rules')).status, 403)
+    assert.equal((await teamA.get('/api/system/rules')).status, 403)
+    assert.equal((await teamA.post('/api/system/rules/fake/review', { decision: 'source-reviewed' })).status, 403)
+    assert.equal((await owner.get('/api/system/rules')).status, 200)
+    assert.equal((await owner.post('/api/system/rules/fake/review', { decision: 'activate-engine' })).status, 400)
+  })
 
   await check('suspending a team blocks new logins', async () => {
     await owner.patch('/api/access/teams/1234A', { status: 'suspended' })

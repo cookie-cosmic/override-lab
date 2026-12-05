@@ -19,7 +19,7 @@ export async function discoverSeasons({ token = robotEventsToken(), refresh = fa
     const rows = await client.paged('/seasons', {}, 20)
     return { seasons: registerSeasons(rows), stale: false, status: 'synchronized' }
   } catch (error) {
-    return { seasons: existing, stale: true, status: error.code || 'upstream-unavailable' }
+    return { seasons: existing, stale: true, status: error.code || 'upstream-unavailable', httpStatus: error.status || null }
   }
 }
 
