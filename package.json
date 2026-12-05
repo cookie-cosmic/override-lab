@@ -21,7 +21,8 @@
     "test:infinity": "node --test scripts/infinity-test.js",
     "test:scouting-isolation": "node --test scripts/scouting-isolation-test.js",
     "test:rules-intelligence": "node --test scripts/rules-intelligence-test.js",
-    "test:replay": "node --test scripts/replay-test.js"
+    "test:replay": "node --test scripts/replay-test.js",
+    "test:recordings": "node --test scripts/recordings-test.js"
   },
   "dependencies": {
     "react": "^18.3.1",

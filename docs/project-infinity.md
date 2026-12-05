@@ -37,7 +37,7 @@ Implementation order:
 | Official rules intelligence | Official-host URL/redirect restrictions, bounded fetches, hashes, version/date extraction, preserved source versions, owner metadata review and a durable discovery job | Direct index fetch returned 403; no bypass. Complete scoring extraction and activation validation remain pending |
 | Feature degradation | Unsupported selected games withhold Override field/tactical tools; generic statistics remain separate | Centralize every legacy season-dependent feature |
 | Privacy | Workspace-scoped scouting store, request-local analysis scope and cache keys, public exclusion, owner-only legacy review | Complete platform-wide privacy audit, offline private-data policy |
-| Recordings | Existing stream links/alignment preserved | Universal automatic discovery and reviewed match indexing remain incomplete |
+| Recordings | Stream Finder automatically indexes archived upstream match links and submitted event streams; deduplicated source candidates, explicit match associations, timestamp provenance, correction-sensitive hashes and unavailable states | Discovery from event webpages/authorized channel APIs, remote availability checks and reviewed match-start certification |
 | Replay | Shared validated format; private JSON import/export, manual annotation, observed/telemetry/simulated playback, local video, timeline/speed/robot/trail/density controls, season isolation and immutable corrections | Game-specific field assets, scoring-event semantics, representative optimizer traces and evidence promotion |
 | Capture/CV | Local video review without upload | Capture, tracking, calibration, CV processing and retention jobs remain incomplete |
 | Practice/watchlists | Existing tools preserved | New season-aware universal workflows remain incomplete |
@@ -57,6 +57,9 @@ Implementation order:
 - `src/views/Owner.jsx`: owner diagnostics and explicit review of unowned legacy scouting.
 - `shared/replay.js`, `src/components/ReplayPlayer.jsx`, `src/views/ReplayLab.jsx`: portable replay validation and generic playback in Simulation/Match Replay; linked from match details. Unknown games do not inherit Override geometry or timing.
 - `src/access/workspace.js`: stale private responses are discarded on context changes; replay lists explicitly select the automatically discovered season.
+- `shared/recordings.js`, `server/recordings.js`, `src/components/RecordingFinder.jsx`: archive-driven recording discovery shared by Match Day video review, match details and Match Replay. Public responses exclude private records and submission notes. Indexes cap at 10,000 matches/2,000 submitted videos per event and disclose truncation.
+- Stream alignment now skips mismatched/unknown fields and ambiguous video windows, respects known durations, preserves manual associations, and labels schedule-derived timestamps as estimates. Legacy heuristic percentages are no longer shown as calibrated confidence. Source links are restricted to supported YouTube origins. Old stream bookmarks route to Match Day video review.
+- Remembered event context now carries a season identity, including deep-link season changes; a different season cannot silently inherit it. Field and Match Simulation load on demand.
 - `.github/workflows/infinity-season-sync.yml`: six-hour external scheduler, disabled unless explicitly configured.
 - Tests: `scripts/infinity-test.js`, `scouting-isolation-test.js`, and extended browser, HTTP access and event regression suites.
 
@@ -75,13 +78,14 @@ Baseline: build and existing 41 HTTP security checks passed before implementatio
 Current executed checks:
 
 - Production Vite build: passed.
-- Infinity foundation/analytics tests: 19 passed, including future-season discovery, preservation, corrections, lease recovery, outages, cache isolation, different-game scoring, expiry policy, awards, dossiers, Elo and replay season isolation.
+- Infinity foundation/analytics tests: 20 passed, including future-season discovery, preservation, corrections, lease recovery, outages, cache isolation, different-game scoring, expiry policy, awards, dossiers, Elo, replay season isolation and correction-sensitive recording indexes.
 - Rules intelligence tests: 5 passed, including distinct release/effective dates, allowed-host redirects, bounded/hash-checked sources, version retention, metadata-only review and access-denial handling.
 - Existing Strategy Lab unit/data tests: 17 passed. Synthetic Quick optimization including sensitivity measured approximately 4.7 seconds per run on this machine.
-- HTTP access/security suite: 46 passed, including scoped scouting, public exclusion, forged-workspace attempts, owning-team private analysis, replay feature/ownership gates, immutable corrections and rejection of client scoring certification.
+- HTTP access/security suite: 48 passed, including scoped scouting, public exclusion, forged-workspace attempts, owning-team private analysis, replay feature/ownership gates, immutable corrections, rejection of client scoring certification, public recording-index privacy and real HTTP alignment ambiguity handling.
 - Replay contract tests: 5 passed, including source provenance, unknown intervals, bounded interpolation, malformed/oversized input, allowed video origins and dense trajectory lookup.
+- Recording contract tests: 7 passed, covering URL/timestamp validation, deduplication, missing recordings, cross-event and cross-field exclusion, schedule provenance and ambiguous/multi-day alignment.
 - Focused scouting regression: 3 passed; the original unauthenticated disclosure was reproduced before the fix, and legacy data remains preserved.
-- Real bundled browser/worker flow with synthetic APIs: passed for input behavior, optimization, cancellation, saves, mobile, future-game gating, context reset, radar, awards, comparisons, transfer and future-season replay import/scrubbing/private save/reset. Native Field labels now reference their controls for accessible interaction.
+- Real bundled browser/worker flow with synthetic APIs: passed for input behavior, optimization, cancellation, saves, mobile, future-game gating, context reset, radar, awards, comparisons, transfer, Stream Finder/legacy stream routing and future-season replay import/annotation/scrubbing/private save/reset. Native Field labels now reference their controls for accessible interaction.
 - Existing event regressions passed, including all 14 rankings and skills fixture rows.
 - Existing snapshot and HTTP recovery tests passed earlier in this execution. No live database disruption tests were performed.
 
@@ -97,7 +101,7 @@ The small rules core has been checked against a synthetic structurally different
 
 ## Performance and cost assumptions
 
-Measured build output at this checkpoint: approximately 501 kB main JavaScript before gzip and 149 kB gzip, plus lazy Replay Lab (16.4 kB / 6.3 kB gzip) and Strategy Lab/worker bundles. Vite warns about the main chunk exceeding 500 kB; this is a performance limitation, not a failed build. Simple foundation/analytics fixture tests complete in well under a second; that is not a production-load benchmark. Private analysis caches are bounded to 64 event/workspace entries. Provider caches are bounded per credential partition and simultaneous requests are capped at two. Replay files are bounded to 2 MiB and 50,000 positions; rendering uses bounded trails and density samples, and position lookup uses binary search.
+Measured build output at this checkpoint: approximately 480 kB main JavaScript before gzip and 143 kB gzip, plus lazy Replay Lab (16.5 kB / 6.3 kB gzip), Field (14.1 kB / 4.9 kB gzip), Match Simulation (4.7 kB / 2 kB gzip), shared chunks and Strategy Lab/worker bundles. The previous 500 kB main-chunk warning is resolved. Simple foundation/analytics fixture tests complete in well under a second; that is not a production-load benchmark. Private analysis caches are bounded to 64 event/workspace entries. Provider caches are bounded per credential partition and simultaneous requests are capped at two. Replay files are bounded to 2 MiB and 50,000 positions; rendering uses bounded trails and density samples, and position lookup uses binary search.
 
 The external scheduler plans four invocations/day. With a 180-second HTTP limit that is at most about 360 runner minutes per 30-day month if each invocation reaches the limit; normal invocation duration remains unmeasured without credentials. Each discovery is capped at 20 upstream pages, excluding independent user requests and retries. Core functionality adds no paid AI dependency. Existing hosting/database/Actions quotas and actual archive sizes determine cost; no unlimited-free or dollar-cost claim is made.
 

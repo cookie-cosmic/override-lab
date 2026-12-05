@@ -3,6 +3,7 @@ import { jdel, jpost, endpoints, useApi, fmt, pct, sign, clock, dateTime } from 
 import { Card, Badge, Table, Loading, ErrorBox, TeamTag, Note, Empty, Btn, Claims, Prose, Field } from '../components/ui.jsx'
 import { Line, ProbMeter } from '../components/charts.jsx'
 import { strategyLink } from '../strategy/links.js'
+import RecordingFinder from '../components/RecordingFinder.jsx'
 
 export default function Matches({ sku, navigate, matchKey }) {
   const { data, loading, error, reload } = useApi(sku ? endpoints.matches(sku) : null)
@@ -212,6 +213,7 @@ function MatchPanel({ sku, matchKey, navigate }) {
         <Btn onClick={() => navigate(`simulation?${new URLSearchParams({ tab: 'replay', event: sku, match: matchKey })}`)}>Review match replay</Btn>
         <p className="tiny dim">Open private telemetry or manual observations for this match. Availability of a recording is shown separately.</p>
       </Card>
+      <RecordingFinder key={matchKey} sku={sku} matchKey={matchKey} navigate={navigate} />
 
       {d.video && (
         <Card
@@ -225,14 +227,13 @@ function MatchPanel({ sku, matchKey, navigate }) {
         >
           {d.media ? (
             <div className="small muted">
-              This match starts at <span className="mono">{clock(d.media.seek_s)}</span> in the stream · offset {d.media.offset_s}s ·
-              confidence {Math.round((d.media.confidence || 0) * 100)}%
+              Approximate timestamp <span className="mono">{clock(d.media.seek_s)}</span> in the stream · offset {d.media.offset_s}s · requires footage review
             </div>
           ) : (
             <div className="small muted">The stream is not aligned to this match yet.</div>
           )}
           <div className="tiny dim" style={{ marginTop: 6 }}>
-            Playback, offsets and alignment confidence live in Stream analysis so this page stays focused on the match itself.
+            Playback, offsets and approximate schedule alignment are available in Stream analysis.
           </div>
         </Card>
       )}

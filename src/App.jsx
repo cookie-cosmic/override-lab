@@ -69,7 +69,8 @@ const readStoredEvent = () => {
   try {
     return {
       sku: localStorage.getItem('override-lab:event') || null,
-      name: localStorage.getItem('override-lab:event-name') || null
+      name: localStorage.getItem('override-lab:event-name') || null,
+      season: localStorage.getItem('override-lab:event-season') || ''
     }
   } catch {
     return { sku: null, name: null }
@@ -84,6 +85,7 @@ const LEGACY = {
   dashboard: () => 'home',
   overview: (sku) => `match-day?event=${encodeURIComponent(sku || '')}`,
   matches: (sku, q) => `match-day?event=${encodeURIComponent(sku || '')}&view=matches&m=${encodeURIComponent(q.get('m') || '')}`,
+  stream: (sku, q) => `match-day?event=${encodeURIComponent(sku || '')}&view=video&m=${encodeURIComponent(q.get('m') || '')}`,
   team: (sku, q, team) => `intelligence?tab=strategy&event=${encodeURIComponent(sku || '')}&opp=${team || ''}`,
   tournaments: () => 'match-day',
   'find-competition': () => 'match-day',
@@ -210,6 +212,9 @@ function Shell() {
   }, [isTeam, access.team])
 
   const { data: eventsData, loading: eventsLoading, reload: reloadEvents } = useApi(endpoints.events())
+  const { data: seasonRegistry } = useApi('/api/seasons')
+  const eventSeasonScope = getSelectedSeason() || String(seasonRegistry?.activeCompetition?.id || 'automatic-unverified')
+  const rememberedEvent = storedEvent.season === eventSeasonScope ? storedEvent : { sku: null, name: null }
   const events = Array.isArray(eventsData?.events) ? eventsData.events : []
   useEffect(() => {
     window.addEventListener('override-lab:live', reloadEvents)
@@ -225,10 +230,10 @@ function Shell() {
 
   const sku =
     eventParam ||
-    (['match-day', 'events', 'kiosk', 'match-analysis', 'development', 'intelligence', 'simulation', 'data'].includes(view) ? route.segs[1] || storedEvent.sku : null) ||
+    (['match-day', 'events', 'kiosk', 'match-analysis', 'development', 'intelligence', 'simulation', 'data'].includes(view) ? route.segs[1] || rememberedEvent.sku : null) ||
     null
   const eventName = route.q.get('name') || (sku ? events.find((event) => event.sku === sku)?.name : null) ||
-    (sku === storedEvent.sku ? storedEvent.name : null)
+    (sku === rememberedEvent.sku ? rememberedEvent.name : null)
 
   // Legacy routes from the old 21-link navigation land on their new workspace.
   useEffect(() => {
@@ -244,14 +249,15 @@ function Shell() {
     if (!sku) return
     try {
       localStorage.setItem('override-lab:event', sku)
+      localStorage.setItem('override-lab:event-season', eventSeasonScope)
       if (eventName) localStorage.setItem('override-lab:event-name', eventName)
     } catch {
       /* storage may be unavailable */
     }
-    setStoredEvent((previous) => previous.sku === sku && previous.name === (eventName || null)
+    setStoredEvent((previous) => previous.sku === sku && previous.name === (eventName || null) && previous.season === eventSeasonScope
       ? previous
-      : { sku, name: eventName || null })
-  }, [sku, eventName])
+      : { sku, name: eventName || null, season: eventSeasonScope })
+  }, [sku, eventName, eventSeasonScope])
 
   const go = (path) => {
     setDrawer(false)
@@ -261,7 +267,7 @@ function Shell() {
     const q = new URLSearchParams(route.q.toString())
     if (id) q.set('season', id); else q.delete('season')
     for (const key of ['event', 'm', 'match', 'red', 'blue']) q.delete(key)
-    try { localStorage.removeItem('override-lab:event'); localStorage.removeItem('override-lab:event-name') } catch { /* optional preference */ }
+    try { localStorage.removeItem('override-lab:event'); localStorage.removeItem('override-lab:event-name'); localStorage.removeItem('override-lab:event-season') } catch { /* optional preference */ }
     setStoredEvent({ sku: null, name: null })
     window.location.hash = `#/${view}?${q}`
   }

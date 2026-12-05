@@ -209,4 +209,23 @@ test('private replay persistence and corrections retain exact season context', a
   assert.equal((await call('POST', '9002', { replay: replay('9002'), correctionOf: earlier.body.record.id })).status, 400)
 })
 
+test('recording index detects corrected sources while excluding private workspace data', async () => {
+  const { upsertEventBundle, getMatches, addVideo } = await import('../server/db.js')
+  const { eventRecordings } = await import('../server/recordings.js')
+  const { create } = await import('../server/workspace.js')
+  const sku = 'RECORDING-FIXTURE'
+  upsertEventBundle({ event: { sku, name: 'Synthetic recording index', season: 'Synthetic Bridge', program: 'V5RC' }, source: { provider: 'robotevents', fetched_at: '2026-12-01' }, matches: [{ matchnum: 1, red1: '1A', blue1: '2B', video: 'https://youtu.be/abcdefghijk?t=30', red_score: 10, blue_score: 5 }] })
+  addVideo(sku, { youtube_id: 'abcdefghijk', notes: 'submission-notes-not-in-index' })
+  create('1A', 'replays', { eventSku: sku, privateNote: 'private-recording-sentinel' })
+  const first = eventRecordings(sku)
+  assert.equal(first.matches[0].references[0].source, 'upstream-match-link')
+  assert.equal(first.candidates.length, 1)
+  assert.equal(JSON.stringify(first).includes('private-recording-sentinel'), false)
+  assert.equal(JSON.stringify(first).includes('submission-notes-not-in-index'), false)
+  run('UPDATE matches SET video=? WHERE match_key=?', 'https://youtu.be/abcdefghijk?t=60', getMatches(sku)[0].match_key)
+  const corrected = eventRecordings(sku)
+  assert.notEqual(corrected.contentVersion, first.contentVersion)
+  assert.equal(corrected.matches[0].references[0].timestampSeconds, 60)
+})
+
 test.after(() => db.close())

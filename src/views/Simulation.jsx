@@ -2,13 +2,13 @@ import React, { lazy, Suspense, useEffect, useState } from 'react'
 import { useTeam } from '../team/TeamContext.jsx'
 import { useAccess } from '../access/AccessContext.jsx'
 import { Gate } from './AccessPanel.jsx'
-import Field from './Field.jsx'
-import MatchSim from './MatchSim.jsx'
 import { Badge, Note } from '../components/ui.jsx'
 import { useApi } from '../api.js'
 import { getSelectedSeason } from '../season/context.js'
 const StrategyLab = lazy(() => import('./StrategyLab.jsx'))
 const ReplayLab = lazy(() => import('./ReplayLab.jsx'))
+const Field = lazy(() => import('./Field.jsx'))
+const MatchSim = lazy(() => import('./MatchSim.jsx'))
 
 const TABS = [
   { id: 'field', label: 'Field & Strategy', feature: 'fieldSimulator' },
@@ -51,7 +51,7 @@ export default function Simulation({ query, sku }) {
 
       {tab === 'field' && !gamePending && (
         <Gate feature="fieldSimulator" title="Field & Strategy simulator">
-          <Field query={query} />
+          <Suspense fallback={<p role="status">Loading field simulator…</p>}><Field query={query} /></Suspense>
         </Gate>
       )}
 
@@ -62,7 +62,7 @@ export default function Simulation({ query, sku }) {
             <span className="tiny dim">Simulation output is never an official result.</span>
           </div>
           <Gate feature="simulation" title="Match simulation">
-            <MatchSim query={query} sku={sku} />
+            <Suspense fallback={<p role="status">Loading match simulation…</p>}><MatchSim query={query} sku={sku} /></Suspense>
           </Gate>
         </>
       )}

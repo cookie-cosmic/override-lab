@@ -28,6 +28,7 @@ try {
       shape: ['Alliance scoring', 'Match record', 'Robot skills', 'Consistency', 'Alliance margin', 'Recent form'].map((label, i) => ({ id: String(i), label, raw: i + 1, percentile: i === 3 ? null : 40 + i, cohortSize: 10, confidence: 'low', definition: 'Synthetic fixture metric', status: i === 3 ? 'insufficient data' : 'available' })),
       cohort: { label: 'Synthetic cohort', teams: 10 }, coverage: { note: 'Synthetic browser fixture; not real competition results.' }, stale: false, updatedAt: '2026-12-01' }
     else if (url.pathname.startsWith('/api/access')) body = { kind: 'team', team: '1A', features: ['simulation', 'streamAnalysis'], owner: false }
+    else if (url.pathname.endsWith('/recordings')) body = { coverage: { matches: 2, linked: 1, note: 'Synthetic recording sources; no real footage.' }, candidates: [{ id: 'recording-fixture', label: 'Synthetic video link', url: 'https://www.youtube.com/watch?v=abcdefghijk', sources: ['user-submitted-event-link'], matchReferences: 1 }], matches: [{ matchKey: 'fixture-one', matchNumber: 1, round: 2, division: 'Synthetic division', teams: ['1A', '2B'], references: [{ url: 'https://www.youtube.com/watch?v=abcdefghijk', timestampSeconds: 30, timestampBasis: 'schedule-estimate', source: 'schedule-alignment' }] }, { matchKey: 'fixture-two', matchNumber: 2, round: 2, teams: ['3C', '4D'], references: [] }] }
     else if (url.pathname === '/api/events') body = { events: [] }
     else if (url.pathname === '/api/history') {
       lookups.push(url.searchParams.get('team'))
@@ -88,6 +89,10 @@ try {
   await page.getByRole('button', { name: 'Send four teams to Strategy Lab', exact: true }).click()
   await page.getByRole('heading', { name: 'Strategy Lab', exact: true }).waitFor()
   assert.equal(new URLSearchParams(page.url().split('?')[1]).get('blue'), '3C,4D')
+  await page.goto(base + '/#/stream/SYNTHETIC')
+  await page.getByRole('heading', { name: 'Stream Finder', exact: true }).waitFor()
+  assert.equal(await page.getByRole('link', { name: 'Watch approximate timestamp', exact: true }).getAttribute('href'), 'https://www.youtube.com/watch?v=abcdefghijk&t=30')
+  await page.getByText('No recording linked to this match. An event stream may be listed below.', { exact: true }).waitFor()
   await page.goto(base + '/#/simulation?tab=replay&season=9002')
   await page.getByRole('heading', { name: 'Match Replay', exact: true }).waitFor()
   const replay = { formatVersion: 1, seasonId: '9002', durationSeconds: 10, rulesVersion: 'synthetic-fixture', gameDefinitionVersion: 'synthetic-fixture', field: { width: 1, height: 1, units: 'normalized' }, source: { kind: 'manual', reviewed: false }, robots: [{ id: 'r1', team: '1A', alliance: 'red', positions: [{ t: 0, x: 0, y: 0 }, { t: 1, x: 1, y: 1 }] }], events: [] }

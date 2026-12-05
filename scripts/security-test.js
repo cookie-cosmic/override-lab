@@ -429,6 +429,35 @@ async function main() {
     await owner.patch('/api/access/teams/1234A', { features: ['scouting'] })
   })
 
+  await check('public recording index excludes private replay and scouting records', async () => {
+    const res = await publicClient.get('/api/events/SCOUTING-HTTP-FIXTURE/recordings')
+    assert.equal(res.status, 200)
+    assert.equal(res.body.coverage.matches, 8)
+    assert.equal(res.body.coverage.availabilityChecked, false)
+    assert.equal(res.text.includes('private-replay-sentinel'), false)
+    assert.equal(res.text.includes('private-http-scouting-sentinel'), false)
+    assert.ok(res.body.matches.every(row => row.state === 'unavailable'))
+    assert.equal((await publicClient.post('/api/events/SCOUTING-HTTP-FIXTURE/align', {})).status, 403)
+  })
+
+  await check('stream alignment skips wrong fields and removes stale ambiguous estimates', async () => {
+    const base = '/api/events/SCOUTING-HTTP-FIXTURE'
+    const source = { youtube_id: 'abcdefghijk', stream_start: '2026-01-01T10:00:00Z' }
+    assert.equal((await teamA.post(`${base}/videos`, { url: 'https://youtube.com.evil.test/watch?v=abcdefghijk' })).status, 400)
+    assert.equal((await teamA.post(`${base}/videos`, { ...source, duration_s: -1 })).status, 400)
+    assert.equal((await teamA.post(`${base}/videos`, { ...source, field: 'Wrong field' })).status, 200)
+    assert.equal((await teamA.post(`${base}/align`, {})).body.aligned, 0)
+    assert.equal((await teamA.post(`${base}/videos`, { ...source, duration_s: 600 })).status, 200)
+    const aligned = await teamA.post(`${base}/align`, {})
+    assert.equal(aligned.status, 200); assert.equal(aligned.body.aligned, 8)
+    const index = await publicClient.get(`${base}/recordings`)
+    assert.equal(index.body.coverage.linked, 8)
+    assert.ok(index.body.matches.every(row => row.references.every(ref => ref.timestampBasis === 'schedule-estimate' && ref.verifiedTimestamp === false)))
+    assert.equal((await teamA.post(`${base}/videos`, { ...source, youtube_id: 'lmnopqrstuv', duration_s: 600 })).status, 200)
+    assert.equal((await teamA.post(`${base}/align`, {})).body.aligned, 0)
+    assert.equal((await publicClient.get(`${base}/recordings`)).body.coverage.linked, 0)
+  })
+
   await check('replay validation rejects malformed and falsely official simulation data', async () => {
     assert.equal((await teamA.post('/api/workspace/replays', { replay: {} })).status, 400)
     const replay = { formatVersion: 1, durationSeconds: 10, rulesVersion: 'test-only', gameDefinitionVersion: 'test-only', source: { kind: 'simulated' }, field: { width: 1, height: 1, units: 'normalized' }, robots: [], officialResult: { verified: true } }

@@ -3,6 +3,7 @@ import { useWorkspace } from '../access/workspace.js'
 import { endpoints, useApi } from '../api.js'
 import { validateReplay } from '../../shared/replay.js'
 import ReplayPlayer from '../components/ReplayPlayer.jsx'
+import RecordingFinder from '../components/RecordingFinder.jsx'
 import { Card, Btn, Field, Note } from '../components/ui.jsx'
 
 export default function ReplayLab({ sku, matchKey, seasonId }) {
@@ -40,6 +41,7 @@ export default function ReplayLab({ sku, matchKey, seasonId }) {
     setReplay(validateReplay(next)); setMessage('Observation added locally. Save a revision to share it with your team.')
   })
   return <div className="replay-lab">
+    {sku && <RecordingFinder key={sku} sku={sku} matchKey={matchKey} />}
     <Card title="Match Replay" subtitle="Private observations and portable replay files">
       <Note>Import telemetry or observations, review authorized footage, or annotate positions manually. No reconstruction is inferred from alliance scores. Local video stays on this device.</Note>
       <Field label="Import replay JSON"><input type="file" accept="application/json,.json" onChange={async e => { const file = e.target.files?.[0]; if (!file) return; try { if (file.size > 2 * 1024 * 1024) throw new Error('Replay files must be at most 2 MiB.'); accept(JSON.parse(await file.text())) } catch (err) { setError(err.message) } e.target.value = '' }} /></Field>

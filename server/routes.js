@@ -11,6 +11,8 @@ import { seasonSummary, seasonCapabilities } from './season-registry.js'
 import { handleSystem } from './system.js'
 import { teamDossier } from './team-dossier.js'
 import { seasonRatings } from './season-ratings.js'
+import { eventRecordings } from './recordings.js'
+import { estimateScheduleAlignments, recordingReference } from '../shared/recordings.js'
 import { teamHistory } from './history.js'
 import { parseMatchCsv, parseTeamCsv } from './ingest/csv.js'
 import { sendJson, sendText, readBody, num } from './util.js'
@@ -23,10 +25,7 @@ const normalizeTeam = (v) => String(v || '').trim().replace(/^#/, '').replace(/\
 const V5_PROGRAMS = new Set(['V5RC', 'VRC']);
 
 function youtubeId(input) {
-  const s = String(input || '').trim()
-  if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s
-  const m = s.match(/(?:v=|youtu\.be\/|embed\/|live\/|shorts\/)([A-Za-z0-9_-]{11})/)
-  return m ? m[1] : null
+  return recordingReference(input)?.videoId || null
 }
 
 /** Accept an event SKU, a robotevents.com URL, or any text containing a SKU. */
@@ -47,31 +46,18 @@ function alignEvent(sku, offsets = {}) {
   if (!a) return { aligned: 0, reason: 'unknown event' }
   if (!a.videos.length) return { aligned: 0, reason: 'no videos registered' }
   const videos = a.videos
-  const ordered = [...a.ratings.matches].sort((x, y) => (Date.parse(x.scheduled || 0) || 0) - (Date.parse(y.scheduled || 0) || 0))
+  const { alignments, skipped } = estimateScheduleAlignments(a.ratings.matches, videos, offsets)
+  // Recompute only automatically derived rows; preserve manually recorded associations.
+  db.run("DELETE FROM match_media WHERE source IN ('auto','auto+manual') AND match_key IN (SELECT match_key FROM matches WHERE sku=?)", sku)
   let aligned = 0
-  let prevStart = null
-  for (const m of ordered) {
-    if (!m.scheduled) continue
-    const t = Date.parse(m.scheduled)
-    if (Number.isNaN(t)) continue
-    const candidates = videos.filter((v) => !v.field || !m.field || v.field === m.field)
-    const video = candidates[0] || videos[0]
-    const start = Date.parse(video.stream_start || '')
-    if (Number.isNaN(start)) continue
-    const offset = Number(offsets[video.id] ?? 0) || 0
-    const seek = Math.round((t - start) / 1000 + offset)
-    if (seek < 0) continue
-    const gapMin = prevStart == null ? 0 : (t - prevStart) / 60000
-    // Long gaps are breaks, and breaks are exactly where naive offsets drift.
-    const confidence = gapMin > 25 ? 0.45 : gapMin > 10 ? 0.7 : 0.88
-    db.setMatchMedia(m.match_key, { video_id: video.id, offset_s: offset, seek_s: seek, confidence, source: offset ? 'auto+manual' : 'auto' })
-    prevStart = t
-    aligned++
+  for (const row of alignments) {
+    const existing = db.get('SELECT source FROM match_media WHERE match_key=?', row.match_key)
+    if (!existing) { db.setMatchMedia(row.match_key, row); aligned++ }
   }
   // Media rows changed underneath the cached analysis: drop it or every reader keeps
   // seeing the pre-alignment snapshot.
   invalidate(sku)
-  return { aligned, videos: videos.length }
+  return { aligned, skipped, videos: videos.length, timestampBasis: 'schedule-estimate' }
 }
 
 // Season schedule is large and does not change minute to minute, so it is cached briefly.
@@ -983,12 +969,14 @@ async function dispatchApi(req, res, url) {
       if (!v) return sendJson(res, 404, { error: 'unknown event' })
       return sendJson(res, 200, v)
     }
+    if (sub === 'recordings' && method === 'GET') return sendJson(res, 200, eventRecordings(sku))
     if (sub === 'videos') {
       if (method === 'GET') return sendJson(res, 200, { videos: db.listVideos(sku) })
       if (method === 'POST') {
         const b = await body(req)
         const id = youtubeId(b.youtube_id || b.url)
         if (!id) return sendJson(res, 400, { error: 'could not read a YouTube video id from that value' })
+        if (b.duration_s != null && (!Number.isFinite(Number(b.duration_s)) || Number(b.duration_s) <= 0 || Number(b.duration_s) > 7 * 86400)) return sendJson(res, 400, { error: 'Video duration must be between zero and seven days' })
         const videoId = db.addVideo(sku, {
           youtube_id: id,
           label: b.label || null,
