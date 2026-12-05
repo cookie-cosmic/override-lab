@@ -23,12 +23,15 @@ export default function TeamLookup({ onConfirmed, autoFocus = false, compact = f
   const [error, setError] = useState(null)
   const [pick, setPick] = useState(0)
   const inputRef = useRef(null)
+  const lookupJob = useRef(null)
+  const lookupVersion = useRef(0)
   const uid = useId()
   const inputId = `team-number-${uid}`
   const hintId = `team-hint-${uid}`
 
   useEffect(() => {
     if (autoFocus) inputRef.current?.focus()
+    return () => { lookupJob.current?.abort(); lookupVersion.current++ }
   }, [autoFocus])
 
   const normalized = normalizeTeamNumber(number)
@@ -49,8 +52,13 @@ export default function TeamLookup({ onConfirmed, autoFocus = false, compact = f
     setStatus('loading')
     setError(null)
     setResult(null)
+    lookupJob.current?.abort()
+    const controller = new AbortController()
+    lookupJob.current = controller
+    const version = ++lookupVersion.current
     try {
-      const out = await api(endpoints.teamLookup(normalized))
+      const out = await api(endpoints.teamLookup(normalized), { signal: controller.signal })
+      if (lookupVersion.current !== version) return
       setResult(out)
       setPick(0)
       if (out.tokenRequired) {
@@ -60,6 +68,7 @@ export default function TeamLookup({ onConfirmed, autoFocus = false, compact = f
       }
       setStatus('candidates')
     } catch (err) {
+      if (err.name === 'AbortError' || lookupVersion.current !== version) return
       setError(err.message)
       setStatus('error')
     }
@@ -96,7 +105,7 @@ export default function TeamLookup({ onConfirmed, autoFocus = false, compact = f
           id={inputId}
           ref={inputRef}
           value={number}
-          onChange={(e) => setNumber(e.target.value.toUpperCase())}
+          onChange={(e) => { lookupVersion.current++; lookupJob.current?.abort(); setError(null); setResult(null); setStatus('idle'); setNumber(e.target.value.toUpperCase()) }}
           placeholder="75019D"
           inputMode="text"
           autoComplete="off"

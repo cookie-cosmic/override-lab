@@ -3,6 +3,7 @@ import { useLookupHistory } from '../team/data.js'
 import { fmt, pct } from '../api.js'
 import { Badge, Btn, Card, Empty, Field, Note, ProbBar, Stat } from '../components/ui.jsx'
 import { simulate } from './Alliance.jsx'
+import TeamNumberInput from '../components/TeamNumberInput.jsx'
 
 /**
  * Match simulation.
@@ -12,7 +13,7 @@ import { simulate } from './Alliance.jsx'
  * scored matches.
  */
 export default function MatchSim({ query, sku }) {
-  const { records, loading, errors, load } = useLookupHistory()
+  const { records, loading, errors, load, clearError } = useLookupHistory()
   const [red, setRed] = useState({ a: query?.get('red')?.split(',')[0] || '', b: query?.get('red')?.split(',')[1] || '' })
   const [blue, setBlue] = useState({ a: query?.get('blue')?.split(',')[0] || '', b: query?.get('blue')?.split(',')[1] || '' })
   const [result, setResult] = useState(null)
@@ -28,7 +29,7 @@ export default function MatchSim({ query, sku }) {
       load(n)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [numbers.join(','), load])
+  }, [])
 
   const profile = (n) => (n ? records[String(n).trim().toUpperCase()] : null)
   const redProfiles = [red.a, red.b].map(profile).filter(Boolean)
@@ -36,13 +37,14 @@ export default function MatchSim({ query, sku }) {
 
   const run = () => {
     setMessage(null)
+    if (new Set(numbers).size !== numbers.length) { setMessage('A team cannot occupy more than one match position.'); return }
     if (!redProfiles.length || !blueProfiles.length) {
       setMessage('Enter at least one team on each side. A team without a scored match this season has no distribution, so no estimate is produced.')
       return
     }
     const missing = [red.a, red.b, blue.a, blue.b]
       .map((v) => String(v || '').trim().toUpperCase())
-      .filter((v) => v && !records[v]?.avgScore)
+      .filter((v) => v && records[v]?.avgScore == null)
     if (missing.length) {
       setMessage(`${missing.join(', ')} has no scored matches this season, so it cannot be simulated. Teams listed without a distribution are left out rather than guessed.`)
       return
@@ -55,11 +57,11 @@ export default function MatchSim({ query, sku }) {
       <h4 style={{ color: tone }}>{tone === 'var(--red)' ? 'Red alliance' : 'Blue alliance'}</h4>
       {['a', 'b'].map((slot) => (
         <Field key={slot} label={slot === 'a' ? 'Team 1' : 'Team 2 (optional)'}>
-          <input
+          <TeamNumberInput
+            label={`${tone === 'var(--red)' ? 'Red' : 'Blue'} ${slot === 'a' ? 'team one' : 'team two'}`}
             value={side[slot]}
-            onChange={(e) => setSide({ ...side, [slot]: e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 6) })}
-            placeholder={slot === 'a' ? '75019D' : 'partner'}
-            aria-label={`${tone === 'var(--red)' ? 'Red' : 'Blue'} ${slot === 'a' ? 'team one' : 'team two'}`}
+            onChange={value => { clearError(side[slot]); setSide({ ...side, [slot]: value }); setMessage(null); setResult(null) }}
+            onCommit={load} loading={loading[side[slot]]} error={errors[side[slot]]}
           />
         </Field>
       ))}
@@ -81,7 +83,7 @@ export default function MatchSim({ query, sku }) {
           {field(blue, setBlue, 'var(--blue)')}
         </div>
         <div className="row" style={{ gap: 8, marginTop: 10 }}>
-          <Btn variant="primary" onClick={run} disabled={loading && numbers.some((n) => !records[n])}>
+          <Btn variant="primary" onClick={run} disabled={numbers.some((n) => loading[n])}>
             Run simulation
           </Btn>
           <Btn variant="ghost" onClick={() => { setRed({ a: '', b: '' }); setBlue({ a: '', b: '' }); setResult(null); setMessage(null) }}>
@@ -90,7 +92,6 @@ export default function MatchSim({ query, sku }) {
           <span className="tiny dim">20,000 trials · shared engine</span>
         </div>
         {message && <Note tone="warn">{message}</Note>}
-        {Object.values(errors).filter(Boolean).map((e) => <p className="tiny bad" key={e}>{e}</p>)}
       </Card>
 
       {!result && <Empty>Enter teams with a scored season and run the simulation.</Empty>}

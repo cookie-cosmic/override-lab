@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, endpoints, jpost, useApi } from '../api.js'
+import { requestHistory } from './history-cache.js'
 
 /**
  * A team's current-season record. The server caches it for a few hours; `fresh` forces a
@@ -38,29 +39,43 @@ export function useLookupHistory() {
   const [records, setRecords] = useState({})
   const [loading, setLoading] = useState({})
   const [errors, setErrors] = useState({})
+  const jobs = useRef(new Map())
+  const versions = useRef(new Map())
+  useEffect(() => () => { for (const controller of jobs.current.values()) controller.abort() }, [])
+  const clearError = useCallback(number => {
+    jobs.current.get(number)?.abort()
+    versions.current.set(number, (versions.current.get(number) || 0) + 1)
+    setErrors(m => ({ ...m, [number]: null }))
+    setLoading(m => ({ ...m, [number]: false }))
+  }, [])
 
   const load = useCallback(
     async (team, { fresh = false } = {}) => {
       const number = String(team || '').trim().toUpperCase()
       if (!number) return null
-      if (!fresh && records[number]) return records[number]
+      jobs.current.get(number)?.abort()
+      const controller = new AbortController()
+      jobs.current.set(number, controller)
+      const version = (versions.current.get(number) || 0) + 1
+      versions.current.set(number, version)
       setLoading((m) => ({ ...m, [number]: true }))
       setErrors((m) => ({ ...m, [number]: null }))
       try {
-        const profile = await api(endpoints.history(number) + (fresh ? '&fresh=1' : ''))
+        const profile = await requestHistory(number, (n, signal) => api(endpoints.history(n) + (fresh ? '&fresh=1' : ''), { signal }), { signal: controller.signal, fresh })
+        if (versions.current.get(number) !== version) return null
         setRecords((m) => ({ ...m, [number]: profile }))
         return profile
       } catch (e) {
-        setErrors((m) => ({ ...m, [number]: e.message }))
+        if (e.name !== 'AbortError' && versions.current.get(number) === version) setErrors((m) => ({ ...m, [number]: e.message }))
         return null
       } finally {
-        setLoading((m) => ({ ...m, [number]: false }))
+        if (versions.current.get(number) === version) setLoading((m) => ({ ...m, [number]: false }))
       }
     },
-    [records]
+    []
   )
 
-  return { records, loading, errors, load }
+  return { records, loading, errors, load, clearError }
 }
 
 /** A season-wide event search, for tournament discovery outside the team's own schedule. */
