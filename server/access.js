@@ -1100,7 +1100,7 @@ export function revokeSession(idPrefix) {
 
 /** Which permission an API route needs. Public statistics routes are not listed. */
 export function requiredFeature(method, parts) {
-  if (parts[0] === 'scouting' && method === 'POST') return 'scouting'
+  if (parts[0] === 'scouting') return 'scouting'
   if (parts[0] === 'score-events') return 'fieldSimulator'
   if (parts[0] === 'ingest') return 'dataIngest'
   if (parts[0] !== 'events' || !parts[2]) return null

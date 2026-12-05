@@ -168,6 +168,7 @@ function SecretReveal({ value, label, notice }) {
 export default function Owner() {
   const { isOwner, access, logout } = useAccess()
   const [tab, setTab] = useState('chapters')
+  const [reviewLegacy, setReviewLegacy] = useState(false)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
   const [reveal, setReveal] = useState(null)
@@ -180,6 +181,7 @@ export default function Owner() {
   const audit = useApi(isOwner ? '/api/access/audit?limit=200' : null)
   const season = useApi(isOwner ? '/api/access/season' : null)
   const system = useApi(isOwner ? '/api/system/health' : null)
+  const legacyScouting = useApi(isOwner && reviewLegacy ? '/api/system/legacy-scouting' : null)
 
   const [chapterName, setChapterName] = useState('')
   const [chapterSeason, setChapterSeason] = useState('')
@@ -707,6 +709,7 @@ export default function Owner() {
           <p className="tiny dim">Provider requests: {system.data?.provider?.requests ?? '—'} · cache hits: {system.data?.provider?.cacheHits ?? '—'} · last success: {system.data?.provider?.lastSuccess || 'Not recorded'} · calibration: {system.data?.calibration || 'Unknown'}</p>
           <Btn onClick={async () => { try { await jpost('/api/system/jobs/run', {}); system.reload() } catch (e) { setError(e.message); system.reload() } }}>Synchronize season registry</Btn>
           {(system.data?.jobs || []).map(job => <p className="tiny" key={job.id}>{job.kind} · {job.status} · {job.attempts} attempts · {job.error_code || 'no recorded error'}</p>)}
+          <details onToggle={e => setReviewLegacy(e.currentTarget.open)}><summary>Review unowned legacy scouting (owner only)</summary><p className="tiny dim">These records are preserved but excluded from public and team analytics because their original workspace owner cannot be established.</p>{legacyScouting.error && <Note tone="warn">{legacyScouting.error}</Note>}{(legacyScouting.data?.records || []).map((row, i) => <details key={`${row.sku}:${row.team}:${i}`}><summary>{row.sku} · {row.team}</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{row.data}</pre></details>)}</details>
         </Card>
         </>
       )}

@@ -9,11 +9,14 @@ import { RobotEvents, robotEventsToken } from './ingest/robotevents.js'
 import { currentSeason, selectedSeason, discoverSeasons, inSeason, seasonMismatch, nameScore, programMismatch } from './season.js'
 import { seasonSummary, seasonCapabilities } from './season-registry.js'
 import { handleSystem } from './system.js'
+import { teamDossier } from './team-dossier.js'
+import { seasonRatings } from './season-ratings.js'
 import { teamHistory } from './history.js'
 import { parseMatchCsv, parseTeamCsv } from './ingest/csv.js'
 import { sendJson, sendText, readBody, num } from './util.js'
 import { hasFeature, requiredFeature, resolveAccess } from './access.js'
-import { handleAccess, handleWorkspace } from './routes-access.js'
+import { handleAccess, handleWorkspace, workspaceTeam } from './routes-access.js'
+import { requestContext } from './request-context.js'
 
 const TEAM_NUMBER = /^[0-9]{1,5}[A-Z]?$/;
 const normalizeTeam = (v) => String(v || '').trim().replace(/^#/, '').replace(/\s+/g, '').toUpperCase();
@@ -157,6 +160,9 @@ async function body(req) {
 }
 
 export async function handleApi(req, res, url) {
+  return requestContext.run({ workspaceTeam: null }, () => dispatchApi(req, res, url))
+}
+async function dispatchApi(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean).slice(1)
   const q = url.searchParams
   const method = req.method
@@ -167,11 +173,26 @@ export async function handleApi(req, res, url) {
 
   try {
     const access = await resolveAccess(req)
+    const contextFeature = requiredFeature(method, parts)
+    if (contextFeature && hasFeature(access, contextFeature) && hasFeature(access, 'scouting')) {
+      const target = access.kind === 'team' ? workspaceTeam(access, q.get('workspaceTeam')) : access.owner && q.get('workspaceTeam') ? workspaceTeam(access, q.get('workspaceTeam')) : null
+      requestContext.getStore().workspaceTeam = target
+      if (target) res.setHeader('cache-control', 'private, no-store')
+    }
     const requestSeason = () => selectedSeason(q.get('season'), { token: authToken })
     if (parts[0] === 'system') return await handleSystem(req, res, parts, access)
     if (parts[0] === 'seasons' && method === 'GET') {
       const result = await discoverSeasons({ token: authToken })
       return sendJson(res, 200, { ...result, ...seasonSummary(result.seasons), capabilities: result.seasons.map(s => ({ id: s.id, ...seasonCapabilities(s) })) })
+    }
+    if (parts[0] === 'teams' && parts[1] === 'dossier' && method === 'GET') {
+      const team = normalizeTeam(q.get('team'))
+      if (!TEAM_NUMBER.test(team)) return sendJson(res, 400, { error: 'Valid team number required' })
+      return sendJson(res, 200, teamDossier(team, await requestSeason()))
+    }
+    if (parts[0] === 'rankings' && method === 'GET') {
+      const season = await requestSeason()
+      return sendJson(res, 200, { ...seasonRatings(season), season })
     }
 
     // The access hierarchy and the private workspace own their own routes.
@@ -778,12 +799,19 @@ export async function handleApi(req, res, url) {
       }
     }
 
-    if (parts[0] === 'scouting' && method === 'POST') {
-      const b = await body(req)
-      if (!b.sku || !b.team) return sendJson(res, 400, { error: 'sku and team required' })
-      db.setScouting(b.sku, b.team, b.data || {})
-      invalidate(b.sku)
-      return sendJson(res, 200, { ok: true })
+    if (parts[0] === 'scouting') {
+      const ownerTeam = workspaceTeam(access, q.get('workspaceTeam'))
+      if (method === 'GET') {
+        if (!q.get('sku')) return sendJson(res, 400, { error: 'Event SKU required' })
+        return sendJson(res, 200, { records: db.listWorkspaceScouting(ownerTeam, q.get('sku')) })
+      }
+      if (method === 'POST') {
+        const b = await body(req), opponent = normalizeTeam(b.team)
+        if (!b.sku || !TEAM_NUMBER.test(opponent) || !b.data || typeof b.data !== 'object' || Array.isArray(b.data)) return sendJson(res, 400, { error: 'Event SKU, valid opponent and scouting object required' })
+        db.setWorkspaceScouting(ownerTeam, b.sku, opponent, b.data)
+        invalidate(b.sku)
+        return sendJson(res, 200, { ok: true })
+      }
     }
 
     if (parts[0] === 'score-events') {

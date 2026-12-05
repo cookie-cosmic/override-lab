@@ -7,7 +7,7 @@ import PublicTeam from './PublicTeam.jsx'
 import FieldMotion from '../components/FieldMotion.jsx'
 import { BrandMark } from '../components/Brand.jsx'
 import Icon from '../components/Icons.jsx'
-import { navigate } from '../router.js'
+import { navigate, href } from '../router.js'
 import { Btn, Empty, Table } from '../components/ui.jsx'
 
 const NAV = [
@@ -44,11 +44,11 @@ function rememberTeam(number) {
 export function PublicHeader({ view, children }) {
   const { access } = useAccess()
   const [open, setOpen] = useState(false)
-  const season = access?.season?.name || 'V5RC 2026–27'
+  const season = 'V5RC competitive intelligence'
   return (
     <header className="public-header">
       <div className="public-header-inner">
-        <a className="public-brand" href="#/home" aria-label="Override Lab home">
+        <a className="public-brand" href={href('home')} aria-label="Override Lab home">
           <BrandMark size={34} />
           <span className="public-brand-text">
             <span className="public-wordmark">Override Lab</span>
@@ -60,7 +60,7 @@ export function PublicHeader({ view, children }) {
           {NAV.map((item) => (
             <a
               key={item.id}
-              href={`#/${item.id}`}
+              href={href(item.id)}
               className={view === item.id ? 'active' : ''}
               aria-current={view === item.id ? 'page' : undefined}
               onClick={() => setOpen(false)}

@@ -257,6 +257,14 @@ function Shell() {
     setDrawer(false)
     navigate(path)
   }
+  const changeSeason = id => {
+    const q = new URLSearchParams(route.q.toString())
+    if (id) q.set('season', id); else q.delete('season')
+    for (const key of ['event', 'm', 'match', 'red', 'blue']) q.delete(key)
+    try { localStorage.removeItem('override-lab:event'); localStorage.removeItem('override-lab:event-name') } catch { /* optional preference */ }
+    setStoredEvent({ sku: null, name: null })
+    window.location.hash = `#/${view}?${q}`
+  }
 
   // Data & events used to land on a removed "overview" page after an import. Whatever the
   // import returned, the useful next step is the dashboard with that tournament selected.
@@ -336,9 +344,10 @@ function Shell() {
       <div className="app mode-public">
         <a className="skip-link" href="#main-content">Skip to content</a>
         <PublicHeader view={view}>
+          <SeasonPicker onChange={changeSeason} />
           <ThemeMenu />
         </PublicHeader>
-        <main className="content page-enter" id="main-content" key={view}>
+        <main className="content page-enter" id="main-content" key={`${view}:${getSelectedSeason()}`}>
           <ErrorBoundary key={`${view}:${route.segs.join('/')}:${route.q.toString()}`}>
           {view === 'home' && <PublicHome />}
           {view === 'teams' && <PublicTeams query={route.q} />}
@@ -480,14 +489,7 @@ function Shell() {
           </div>
 
           <div className="topbar-actions">
-            <SeasonPicker onChange={id => {
-              const q = new URLSearchParams(route.q.toString())
-              if (id) q.set('season', id); else q.delete('season')
-              for (const key of ['event', 'm', 'match', 'red', 'blue']) q.delete(key)
-              try { localStorage.removeItem('override-lab:event'); localStorage.removeItem('override-lab:event-name') } catch { /* optional preference */ }
-              setStoredEvent({ sku: null, name: null })
-              window.location.hash = `#/${view}?${q}`
-            }} />
+            <SeasonPicker onChange={changeSeason} />
             <button type="button" className="search-trigger" onClick={() => setPalette(true)} aria-label="Search tools, teams and events">
               <Icon name="search" size={16} />
               <span>Search</span>

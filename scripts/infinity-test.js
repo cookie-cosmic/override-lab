@@ -7,12 +7,14 @@ import { EventsProvider } from '../server/providers/events.js'
 import { RobotEvents } from '../server/ingest/robotevents.js'
 import { validateGameDefinition, scoreDeclarativeGame } from '../shared/game-definition.js'
 
-process.env.VEX_DATA_DIR = mkdtempSync(join(tmpdir(), 'infinity-foundation-'))
+process.env.VEX_DATA_DIR = process.env.INFINITY_TEST_DATA_DIR || mkdtempSync(join(tmpdir(), 'infinity-foundation-'))
 const { db, run, get } = await import('../server/db.js')
 const { registerSeasons, listSeasons, getSeason, seasonSummary, seasonCapabilities } = await import('../server/season-registry.js')
 const { cachedHistory } = await import('../server/history.js')
 const { enqueueDiscovery, claimJob, finishJob, jobSummary } = await import('../server/sync-jobs.js')
 const { requestHistory } = await import('../src/team/history-cache.js')
+const { percentile, performanceShape, deduplicateAwards, teamDossier } = await import('../server/team-dossier.js')
+const { buildSeasonRatings } = await import('../server/season-ratings.js')
 const fixture = (id, name, start) => ({ id, name, start, end: start, program: { code: 'V5RC' } })
 const reply = (data = [], status = 200, headers = {}) => new Response(JSON.stringify({ data }), { status, headers })
 let tokenCounter = 0
@@ -137,5 +139,51 @@ test('registration end dates never become implicit access revocation dates', asy
   assert.equal(window.end, null)
   assert.equal(window.registrationEnd, start)
   if (oldToken === undefined) delete process.env.ROBOTEVENTS_TOKEN; else process.env.ROBOTEVENTS_TOKEN = oldToken
+})
+test('performance shape never fills missing dimensions with cohort averages', () => {
+  assert.equal(percentile(null, [1, 2, 3, 4, 5]), null)
+  assert.equal(percentile(2, [1, 2, 3]), null)
+  assert.equal(percentile(3, [1, 2, 3, 4, 5]), 50)
+  const shape = performanceShape({ matches: 0, avgScore: null }, [])
+  assert.ok(shape.every(axis => axis.percentile === null))
+  assert.equal(shape.find(axis => axis.id === 'allianceScore').raw, null)
+})
+test('awards deduplicate by event, team, season and actual award name', () => {
+  const row = { sku: 'FIXTURE', team: '1A', name: 'Synthetic award', season: 'Synthetic season', provider: 'synthetic' }
+  const rows = deduplicateAwards([row, row, { ...row, sku: 'ANOTHER-FIXTURE' }])
+  assert.equal(rows.length, 2)
+  assert.equal(rows[0].verified, false)
+})
+test('team dossier isolates seasons and never reads private workspace intelligence', async () => {
+  const { upsertEventBundle } = await import('../server/db.js')
+  const { create } = await import('../server/workspace.js')
+  const season = getSeason(9002)
+  const event = { sku: 'DOSSIER-FIXTURE', name: 'Synthetic dossier event', program: 'V5RC', season: season.name, start_date: '2029-06-01' }
+  const bundle = { event, teams: [{ number: '1A', name: 'Synthetic robot', region: 'Fixture Region' }], awards: [{ team: '1A', name: 'Synthetic award' }, { team: '1A', name: 'Synthetic award' }], skills: [{ team: '1A', type: 2, score: 42 }], matches: [], rankings: [], videos: [], source: { provider: 'synthetic' } }
+  upsertEventBundle(bundle); upsertEventBundle(bundle)
+  create('1A', 'strategy-observations', { note: 'private-sentinel-not-for-dossier' })
+  const dossier = teamDossier('1A', season)
+  assert.equal(dossier.skills.combined, 42)
+  assert.equal(dossier.awards.length, 1)
+  assert.equal(dossier.awards[0].seasonId, 9002)
+  assert.equal(dossier.highlight, null, 'synthetic/unverified awards cannot become official achievement highlights')
+  assert.equal(JSON.stringify(dossier).includes('private-sentinel-not-for-dossier'), false)
+  assert.equal(teamDossier('1A', getSeason(9001)).skills.combined, null)
+})
+test('season Elo is chronological, reproducible and starts independently', () => {
+  const match = (key, at, red, blue) => ({ match_key: key, scheduled: at, red_score: red, blue_score: blue, red1: '1A', red2: '2B', blue1: '3C', blue2: '4D' })
+  const early = match('early', '2026-01-01T10:00:00Z', 10, 0)
+  const later = match('later', '2026-01-02T10:00:00Z', 0, 10)
+  const a = buildSeasonRatings([later, early], [], 9001), b = buildSeasonRatings([early, later], [], 9001)
+  assert.deepEqual(a.teams, b.teams)
+  assert.equal(a.acceptedMatches, 2)
+  assert.equal(a.backtest.matches, 2)
+  assert.equal(buildSeasonRatings([], [], 9002).teams.length, 0, 'a future season must not inherit ratings')
+  const invalid = { ...early, match_key: 'undated', scheduled: null }
+  assert.equal(buildSeasonRatings([early, early, invalid], [], 9001).acceptedMatches, 1)
+  const ties = buildSeasonRatings([match('tie', '2026-01-03', 0, 0)], [], 9001)
+  assert.ok(ties.teams.every(t => t.elo === 1500 && t.ties === 1))
+  assert.equal(ties.backtest.matches, 0)
+  assert.ok(a.teams.every(t => t.uncertainty === null), 'unimplemented uncertainty is never fabricated')
 })
 test.after(() => db.close())

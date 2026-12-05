@@ -18,7 +18,8 @@
     "test:security": "node scripts/security-test.js",
     "test:strategy": "node --test scripts/strategy-test.js",
     "test:strategy:browser": "node scripts/strategy-browser-test.js",
-    "test:infinity": "node --test scripts/infinity-test.js"
+    "test:infinity": "node --test scripts/infinity-test.js",
+    "test:scouting-isolation": "node --test scripts/scouting-isolation-test.js"
   },
   "dependencies": {
     "react": "^18.3.1",

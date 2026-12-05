@@ -76,8 +76,14 @@ export function setOwnerWorkspaceTeam(team) {
 }
 
 export async function api(path, opts = {}) {
+  if (ownerWorkspaceTeam && /^\/api\/(events\/|scouting(?:\?|$))/.test(path)) {
+    const [pathname, query = ''] = path.split('?')
+    const params = new URLSearchParams(query)
+    if (!params.has('workspaceTeam')) params.set('workspaceTeam', ownerWorkspaceTeam)
+    path = `${pathname}?${params}`
+  }
   const season = getSelectedSeason()
-  if (season && (/^\/api\/(history|teams\/lookup|season(?:\/|$)|find|resolve|ingest|workspace\/(?:strategies|strategy-observations))(?:\b|\/)/.test(path) || /^\/api\/events(?:\?|$)/.test(path))) {
+  if (season && (/^\/api\/(history|rankings|teams\/(?:lookup|dossier)|season(?:\/|$)|find|resolve|ingest|workspace\/(?:strategies|strategy-observations))(?:\b|\/)/.test(path) || /^\/api\/events(?:\?|$)/.test(path))) {
     const [pathname, query = ''] = path.split('?')
     const params = new URLSearchParams(query)
     if (!params.has('season')) params.set('season', season)

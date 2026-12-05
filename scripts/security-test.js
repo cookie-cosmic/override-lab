@@ -11,19 +11,24 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
-import { totpAt } from '../server/access.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const PORT = 4599
 const BASE = `http://127.0.0.1:${PORT}`
-const DATA = path.join(ROOT, '.tmp-security-test')
+const testBase = process.env.SECURITY_TEST_DATA_DIR
+if (testBase) fs.mkdirSync(path.resolve(testBase), { recursive: true })
+const DATA = testBase ? fs.mkdtempSync(path.join(path.resolve(testBase), 'http-security-')) : path.join(ROOT, '.tmp-security-test')
 
 // Deterministic test fixtures, not real credentials. They exist only for this process.
 const OWNER_ENTRY = 'test-owner-entry-code-not-a-real-secret'
 const OWNER_TOTP = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
 
-fs.rmSync(DATA, { recursive: true, force: true })
+if (!testBase) fs.rmSync(DATA, { recursive: true, force: true })
 fs.mkdirSync(DATA, { recursive: true })
+// Importing the authenticator helper must not initialize the developer's real database.
+process.env.VEX_DATA_DIR = DATA
+process.env.VEX_DB = ':memory:'
+const { totpAt } = await import('../server/access.js')
 
 const child = spawn(process.execPath, ['server/index.js'], {
   cwd: ROOT,
@@ -349,6 +354,26 @@ async function main() {
   await check('team workspace rejects an unknown collection', async () => {
     const res = await teamA.post('/api/workspace/secrets', { x: 1 })
     assert.equal(res.status, 404)
+  })
+
+  await check('scouting annotations are workspace scoped and excluded from public summaries', async () => {
+    const sku = 'SCOUTING-HTTP-FIXTURE'
+    const csv = ['Match,Red1,Red2,Blue1,Blue2,Red Score,Blue Score,Scheduled', ...Array.from({ length: 8 }, (_, i) => `${i + 1},1A,2A,3A,4A,${30 + i},20,2026-01-01T10:0${i}:00Z`)].join('\n')
+    assert.equal((await owner.post('/api/ingest/csv', { sku, name: 'Synthetic scouting HTTP fixture', csv })).status, 200)
+    const payload = { sku, team: '1A', data: { archetype: 'private-http-scouting-sentinel' } }
+    assert.equal((await teamA.post('/api/scouting', payload)).status, 200)
+    const teamB = client(teamTokenB)
+    assert.equal((await teamB.get(`/api/scouting?sku=${sku}`)).body.records.length, 0)
+    assert.equal((await teamB.get(`/api/scouting?sku=${sku}&workspaceTeam=75019D`)).status, 403)
+    assert.equal((await teamB.post('/api/scouting?workspaceTeam=75019D', payload)).status, 403)
+    assert.equal((await publicClient.get(`/api/scouting?sku=${sku}`)).status, 403)
+    const summary = await publicClient.get(`/api/events/${sku}/summary?workspaceTeam=75019D`)
+    assert.equal(summary.status, 200)
+    assert.equal(JSON.stringify(summary.body).includes('private-http-scouting-sentinel'), false)
+    const own = await teamA.get(`/api/events/${sku}/opponent?team=1A&own=75019D`)
+    assert.equal(own.status, 200)
+    assert.equal(JSON.stringify(own.body).includes('private-http-scouting-sentinel'), true)
+    assert.equal((await teamA.get(`/api/scouting?sku=${sku}`)).body.records.length, 1)
   })
 
   await check('strategy predictions stay private, feature gated and immutable', async () => {

@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto'
-import { get, db } from './db.js'
+import { get, all } from './db.js'
 import { listSeasons, seasonSummary, seasonCapabilities } from './season-registry.js'
 import { jobSummary, runDiscoveryJob } from './sync-jobs.js'
 import { RobotEvents, robotEventsToken } from './ingest/robotevents.js'
@@ -16,6 +16,7 @@ export async function handleSystem(req, res, parts, access) {
     return sendJson(res, result.status === 'retry' ? 503 : 200, result)
   }
   if (!access.owner) return sendJson(res, 403, { error: 'Owner authorization required' })
+  if (parts[1] === 'legacy-scouting' && req.method === 'GET') return sendJson(res, 200, { status: 'unowned legacy records; owner review required', records: all('SELECT sku,team,data,updated_at FROM scouting ORDER BY updated_at DESC LIMIT 500') })
   if (parts[1] === 'health' && req.method === 'GET') {
     const seasons = listSeasons(), token = robotEventsToken()
     const integrity = get('PRAGMA quick_check')

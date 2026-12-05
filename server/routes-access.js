@@ -374,7 +374,7 @@ export async function handleAccess(req, res, url, parts, q, method, access) {
 
 // ---- private workspace ---------------------------------------------------
 
-function workspaceTeam(access, requested) {
+export function workspaceTeam(access, requested) {
   if (access.kind === 'team') {
     // A team session can only ever address its own workspace; a different number is a
     // mismatch, not a pivot.

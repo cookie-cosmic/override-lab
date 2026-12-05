@@ -23,6 +23,10 @@ try {
     const url = new URL(route.request().url())
     let body = {}
     if (url.pathname === '/api/seasons') body = { seasons: [{ id: 9001, registryId: 'V5RC:9001', name: 'Synthetic Override fixture' }, { id: 9002, registryId: 'V5RC:9002', name: 'Synthetic Bridge fixture' }], activeCompetition: { id: 9001, name: 'Synthetic Override fixture' } }
+    else if (url.pathname === '/api/teams/dossier') body = { team: url.searchParams.get('team'), season: { id: 9001, name: 'Synthetic Override fixture' }, identity: { name: 'Synthetic robot', organization: 'Fixture organization', grade: 'High School', sourceSeason: 'Synthetic Override fixture' }, snapshot: { events: [] },
+      skills: { combined: 42, driver: 22, autonomous: 20 }, awards: [{ key: 'fixture-award', name: 'Synthetic award', event: 'Synthetic event', sku: 'SYNTHETIC', season: 'Synthetic Override fixture', seasonId: 9001, verified: false }], highlight: null,
+      shape: ['Alliance scoring', 'Match record', 'Robot skills', 'Consistency', 'Alliance margin', 'Recent form'].map((label, i) => ({ id: String(i), label, raw: i + 1, percentile: i === 3 ? null : 40 + i, cohortSize: 10, confidence: 'low', definition: 'Synthetic fixture metric', status: i === 3 ? 'insufficient data' : 'available' })),
+      cohort: { label: 'Synthetic cohort', teams: 10 }, coverage: { note: 'Synthetic browser fixture; not real competition results.' }, stale: false, updatedAt: '2026-12-01' }
     else if (url.pathname.startsWith('/api/access')) body = { kind: 'team', team: '1A', features: ['simulation'], owner: false }
     else if (url.pathname === '/api/events') body = { events: [] }
     else if (url.pathname === '/api/history') {
@@ -69,6 +73,18 @@ try {
   await page.getByRole('combobox', { name: 'Competition season', exact: true }).selectOption('')
   await page.waitForTimeout(200)
   assert.equal(new URLSearchParams(page.url().split('?')[1] || '').get('season'), null, 'Automatic must clear explicit selection')
+  await page.goto(base + '/#/public/75019D?season=9001')
+  await page.getByRole('heading', { name: 'Team intelligence dossier', exact: true }).waitFor()
+  await page.getByRole('img', { name: /Performance Shape percentiles/ }).waitFor()
+  await page.getByRole('button', { name: 'Trophy Shelf', exact: true }).click()
+  await page.locator('article').getByText('Synthetic award', { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Compare', exact: true }).click()
+  await page.getByLabel('Teams to compare (comma separated)', { exact: true }).fill('75019D, 2B, 3C, 4D')
+  await page.getByRole('button', { name: 'Compare teams', exact: true }).click()
+  await page.getByRole('cell', { name: '3C', exact: true }).first().waitFor()
+  await page.getByRole('button', { name: 'Send four teams to Strategy Lab', exact: true }).click()
+  await page.getByRole('heading', { name: 'Strategy Lab', exact: true }).waitFor()
+  assert.equal(new URLSearchParams(page.url().split('?')[1]).get('blue'), '3C,4D')
   assert.deepEqual(errors, [])
-  console.log('Browser checks passed: explicit lookup, worker optimization, cancellation, playbook, save interaction, mobile layout, future-season capability gate, season-scoped history and automatic-season reset. APIs are synthetic fixtures; actual authorization is separately tested.')
+  console.log('Browser checks passed: lookup, worker optimization, cancellation, save, mobile layout, season gates/isolation/reset, dossier radar, Trophy Shelf, multi-team comparison and simulation transfer. APIs are synthetic fixtures; authorization is separately tested.')
 } finally { await browser?.close(); await new Promise(resolve => server.close(resolve)) }

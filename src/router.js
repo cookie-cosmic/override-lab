@@ -23,5 +23,8 @@ export function navigate(path) {
 }
 
 export function href(path) {
-  return `#/${String(path || '').replace(/^#?\/?/, '')}`
+  const [pathname, query = ''] = String(path || '').replace(/^#?\/?/, '').split('?')
+  const q = new URLSearchParams(query), season = getSelectedSeason()
+  if (season && !q.has('season')) q.set('season', season)
+  return `#/${pathname}${q.size ? '?' + q : ''}`
 }
