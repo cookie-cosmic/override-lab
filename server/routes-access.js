@@ -1,5 +1,5 @@
 // HTTP routes for the access hierarchy and the private team workspace.
-import { all, get, run } from './db.js'
+import { all, get, run, getMatches } from './db.js'
 import { cachedHistory } from './history.js'
 import { sendJson, readBody } from './util.js'
 import {
@@ -45,6 +45,7 @@ import {
   updateChapter,
   verifyTotp
 } from './access.js'
+import { hasFeature } from './access.js'
 import {
   COLLECTIONS,
   bundle,
@@ -468,7 +469,12 @@ export async function handleWorkspace(req, res, url, parts, q, method, access) {
   const team = workspaceTeam(access, q.get('team') || null)
 
   if (seg[0] === 'all' && method === 'GET') {
-    return sendJson(res, 200, bundle(team, q.get('event') || null))
+    const data = bundle(team, q.get('event') || null)
+    if (!hasFeature(access, 'simulation')) {
+      delete data.collections.strategies
+      delete data.collections['strategy-observations']
+    }
+    return sendJson(res, 200, data)
   }
 
   if (seg[0] === 'schedule' && seg[1] === 'insight' && method === 'GET') {
@@ -480,6 +486,7 @@ export async function handleWorkspace(req, res, url, parts, q, method, access) {
 
   const collection = seg[0]
   if (!COLLECTIONS.includes(collection)) return sendJson(res, 404, { error: 'unknown workspace collection' })
+  if (collection.startsWith('strateg') && !hasFeature(access, 'simulation')) return sendJson(res, 403, { error: 'Simulation access required', code: 'feature_locked' })
 
   if (seg.length === 1 && method === 'GET') {
     const event = q.get('event') || null
@@ -492,9 +499,19 @@ export async function handleWorkspace(req, res, url, parts, q, method, access) {
   }
   if (seg.length === 1 && method === 'POST') {
     const b = await body(req)
-    return sendJson(res, 200, { record: create(team, collection, b) })
+    if (collection === 'strategies') {
+      if (!b.result?.rulesVersion || !b.result?.modelVersion || !Array.isArray(b.result.finalists) || !b.result.finalists.length) return sendJson(res, 400, { error: 'A versioned simulation result is required' })
+      const match = b.eventSku && b.matchKey ? getMatches(b.eventSku).find(m => m.match_key === b.matchKey) : null
+      b.predictionRecordedBeforeResult = Boolean(match && match.red_score == null && match.blue_score == null)
+      b.recordedAt = new Date().toISOString()
+    }
+    if (collection === 'strategy-observations' && (!b.team || !b.metric || !Number.isFinite(b.value) || !b.revision || !Number.isFinite(Date.parse(b.at)))) return sendJson(res, 400, { error: 'A team, metric, finite value, revision and timestamp are required' })
+    const record = create(team, collection, b)
+    if (collection.startsWith('strateg')) audit({ actorKind: access.kind, team, action: 'strategy.record.created', detail: { id: record.id, collection } })
+    return sendJson(res, 200, { record })
   }
   if (seg[1] && (method === 'PATCH' || method === 'PUT')) {
+    if (collection === 'strategies') return sendJson(res, 409, { error: 'Saved predictions are immutable; save a new run' })
     return sendJson(res, 200, { record: update(team, collection, seg[1], await body(req)) })
   }
   if (seg[1] && method === 'DELETE') {

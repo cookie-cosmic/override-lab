@@ -351,6 +351,29 @@ async function main() {
     assert.equal(res.status, 404)
   })
 
+  await check('strategy predictions stay private, feature gated and immutable', async () => {
+    const payload = { matchKey: 'synthetic::missing', eventSku: 'synthetic', result: { rulesVersion: 'synthetic-rules', modelVersion: 'synthetic-model', finalists: [{ win: 0.5 }] }, predictionRecordedBeforeResult: true }
+    const saved = await teamA.post('/api/workspace/strategies', payload)
+    assert.equal(saved.status, 200)
+    assert.equal(saved.body.record.predictionRecordedBeforeResult, false, 'client cannot assert that a prediction preceded results')
+    const id = saved.body.record.id
+    assert.equal((await publicClient.get('/api/workspace/strategies')).status, 401)
+    assert.ok([401, 403].includes((await chapter2.get('/api/workspace/strategies')).status))
+    const teamB = client(teamTokenB)
+    assert.equal((await teamB.get('/api/workspace/strategies')).status, 403)
+    assert.equal((await teamB.get('/api/workspace/strategies?team=75019D')).status, 403)
+    assert.equal((await teamB.get('/api/workspace/all')).body.collections.strategies, undefined)
+    await owner.patch('/api/access/teams/1234A', { features: ['scouting', 'simulation'] })
+    assert.equal((await teamB.get('/api/workspace/strategies')).body.records.length, 0)
+    assert.equal((await teamB.get('/api/workspace/strategies?team=75019D')).status, 403)
+    assert.equal((await teamB.del(`/api/workspace/strategies/${id}`)).status, 404)
+    await owner.patch('/api/access/teams/1234A', { features: ['scouting'] })
+    assert.equal((await teamA.patch(`/api/workspace/strategies/${id}`, { result: { win: 1 } })).status, 409)
+    assert.equal((await owner.get('/api/workspace/strategies?team=1234A')).body.records.length, 0)
+    assert.equal((await teamA.get('/api/workspace/strategies')).body.records.length, 1)
+    assert.equal((await teamA.post('/api/workspace/strategies', {})).status, 400)
+  })
+
   await check('owner can inspect any team workspace without a PIN', async () => {
     const res = await owner.get('/api/workspace/all?team=75019D')
     assert.equal(res.status, 200)
