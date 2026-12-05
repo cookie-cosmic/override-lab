@@ -26,7 +26,7 @@ Implementation order:
 | Provider | Existing API client uses shared authenticated partitions, pagination, two-request concurrency, bounded queue/cache, timeout, deduplication, Retry-After/backoff, circuit breaker | Live verification with credentials, durable health history, expanded endpoint-specific canonical schemas |
 | Season context | Public/private season picker, preferences, contextual links, season-isolated team history and caches, selected-season events/find/import | Audit all legacy routes, private collection migration and offline caches |
 | Authorization | Explicit expiry policy retained; registration metadata no longer implicitly revokes sessions | Review previously stored chapter expiries; no automatic rewrite of existing chapter records |
-| Durable jobs | Idempotency keys, atomic leases, recovery, bounded retries and owner diagnostics; authenticated scheduler endpoint | Remaining job kinds, lease renewal, retention, live scheduler activation |
+| Durable jobs | Idempotency keys, durable claim checkpoints, atomic renewable leases, crash-recovery attempt limits, credential-aware pause/resume and owner diagnostics; authenticated scheduler endpoint | Remaining job kinds, retention, distributed-worker fencing, wall-clock budgets and live scheduler activation |
 | Team dossiers | Archived identity, skills, cohort percentiles, missing-data gaps, raw definitions, selected-season trends | Complete official identity/registration, global skills and qualifications synchronization |
 | Trophy Shelf | Data-driven award names/filters, archived lifetime/season views, deduplication, provenance labels, verified-only highlights | Complete upstream career award import, stronger award identity/division handling |
 | Comparison | Two to six dossiers, overlaid cohort percentiles and raw tables; four-team simulation transfer | Head-to-head/partner histories, revision comparisons and complete cohorts |
@@ -78,7 +78,7 @@ Baseline: build and existing 41 HTTP security checks passed before implementatio
 Current executed checks:
 
 - Production Vite build: passed.
-- Infinity foundation/analytics tests: 20 passed, including future-season discovery, preservation, corrections, lease recovery, outages, cache isolation, different-game scoring, expiry policy, awards, dossiers, Elo, replay season isolation and correction-sensitive recording indexes.
+- Infinity foundation/analytics tests: 23 passed, including future-season discovery, preservation, corrections, lease renewal/recovery/crash limits, pre-work checkpoint failures, credential pause/resume, outages, cache isolation, different-game scoring, expiry policy, awards, dossiers, Elo, replay season isolation and correction-sensitive recording indexes.
 - Rules intelligence tests: 5 passed, including distinct release/effective dates, allowed-host redirects, bounded/hash-checked sources, version retention, metadata-only review and access-denial handling.
 - Existing Strategy Lab unit/data tests: 17 passed. Synthetic Quick optimization including sensitivity measured approximately 4.7 seconds per run on this machine.
 - HTTP access/security suite: 48 passed, including scoped scouting, public exclusion, forged-workspace attempts, owning-team private analysis, replay feature/ownership gates, immutable corrections, rejection of client scoring certification, public recording-index privacy and real HTTP alignment ambiguity handling.
@@ -100,6 +100,8 @@ Before enabling scheduled discovery, configure a high-entropy `INFINITY_JOB_TOKE
 The small rules core has been checked against a synthetic structurally different game, not certified for every official game. Current Override tactical code remains experimental and is not automatically adapted to novel mechanics. Existing Strategy Lab limitations in `docs/strategy-lab.md` still apply.
 
 ## Performance and cost assumptions
+
+Discovery claims are checkpointed to the existing recovery service before upstream work. Renewals update the local SQLite lease every 30 seconds. Five claims exhaust recovery attempts, including repeated crashes. Missing/rejected server credentials pause automatic season requests until the credential fingerprint changes; diagnostics expose pause flags, not fingerprints or tokens. This remains a single-writer service: cross-instance fencing and job-wide wall-clock budgets are not implemented. Checkpoint writes add recovery-service traffic and snapshot cost to the existing quotas.
 
 Measured build output at this checkpoint: approximately 480 kB main JavaScript before gzip and 143 kB gzip, plus lazy Replay Lab (16.5 kB / 6.3 kB gzip), Field (14.1 kB / 4.9 kB gzip), Match Simulation (4.7 kB / 2 kB gzip), shared chunks and Strategy Lab/worker bundles. The previous 500 kB main-chunk warning is resolved. Simple foundation/analytics fixture tests complete in well under a second; that is not a production-load benchmark. Private analysis caches are bounded to 64 event/workspace entries. Provider caches are bounded per credential partition and simultaneous requests are capped at two. Replay files are bounded to 2 MiB and 50,000 positions; rendering uses bounded trails and density samples, and position lookup uses binary search.
 

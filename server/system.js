@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { get, all } from './db.js'
 import { listSeasons, seasonSummary, seasonCapabilities } from './season-registry.js'
-import { jobSummary, runDiscoveryJob } from './sync-jobs.js'
+import { discoveryPauseStatus, jobSummary, runDiscoveryJob } from './sync-jobs.js'
 import { RobotEvents, robotEventsToken } from './ingest/robotevents.js'
 import { sendJson } from './util.js'
 import { readBody } from './util.js'
@@ -38,7 +38,7 @@ export async function handleSystem(req, res, parts, access) {
     return sendJson(res, 200, { seasons: seasonSummary(seasons), registryCount: seasons.length,
       capabilities: seasons.map(s => ({ id: s.registryId, name: s.name, ...seasonCapabilities(s) })),
       provider: token ? new RobotEvents(token).provider.health() : { status: 'credentials-required' },
-      jobs: jobSummary(), rules: rulesQueue(), database: { healthy: integrity.quick_check === 'ok', bytes: pages * size },
+      jobs: jobSummary(), discoveryPaused: discoveryPauseStatus(), rules: rulesQueue(), database: { healthy: integrity.quick_check === 'ok', bytes: pages * size },
       schedulerConfigured: (process.env.INFINITY_JOB_TOKEN || '').length >= 32, calibration: 'not validated' })
   }
   return sendJson(res, 404, { error: 'Unknown system operation' })

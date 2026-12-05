@@ -12,7 +12,7 @@ process.env.VEX_DATA_DIR = process.env.INFINITY_TEST_DATA_DIR || mkdtempSync(joi
 const { db, run, get } = await import('../server/db.js')
 const { registerSeasons, listSeasons, getSeason, seasonSummary, seasonCapabilities } = await import('../server/season-registry.js')
 const { cachedHistory } = await import('../server/history.js')
-const { enqueueDiscovery, claimJob, finishJob, jobSummary } = await import('../server/sync-jobs.js')
+const { enqueueDiscovery, claimJob, renewJob, finishJob, jobSummary, runNextDiscoveryJob, discoveryPauseStatus } = await import('../server/sync-jobs.js')
 const { requestHistory } = await import('../src/team/history-cache.js')
 const { percentile, performanceShape, deduplicateAwards, teamDossier } = await import('../server/team-dossier.js')
 const { buildSeasonRatings } = await import('../server/season-ratings.js')
@@ -79,6 +79,48 @@ test('provider deduplicates and caches requests without leaking credentials', as
   const out = await Promise.all([p.get('/seasons'), p.get('/seasons')])
   assert.deepEqual(out[0], out[1]); await p.get('/seasons'); assert.equal(calls, 1)
   assert.equal(JSON.stringify(p.health()).includes('synthetic-provider'), false)
+})
+
+test('expired workers cannot renew or finish, and repeated crash recovery stops at five claims', () => {
+  run('DELETE FROM sync_jobs')
+  enqueueDiscovery('lease-renewal-fixture', 1000)
+  const job = claimJob(1000, 100)
+  assert.equal(renewJob(job, 1050, 100), 1)
+  assert.equal(claimJob(1110), null)
+  assert.equal(renewJob(job, 1151), 0)
+  assert.equal(finishJob(job, { success: true, now: 1151 }), 0)
+  for (let i = 0; i < 4; i++) assert.ok(claimJob(1200 + i * 10, 1))
+  assert.equal(claimJob(1250), null)
+  assert.equal(get('SELECT status FROM sync_jobs').status, 'failed')
+  assert.equal(get('SELECT attempts FROM sync_jobs').attempts, 5)
+})
+test('a failed durable checkpoint prevents upstream work from starting', async () => {
+  run('DELETE FROM sync_jobs')
+  enqueueDiscovery('checkpoint-failure-fixture')
+  let requested = false
+  await assert.rejects(runNextDiscoveryJob({ checkpoint: async () => { throw new Error('synthetic unavailable recovery store') }, discover: async () => { requested = true } }), /synthetic unavailable recovery store/)
+  assert.equal(requested, false)
+  assert.equal(get('SELECT status FROM sync_jobs').status, 'running')
+  run('DELETE FROM sync_jobs')
+})
+test('credential rejection pauses future automatic jobs until the server credential changes', async () => {
+  const previous = process.env.ROBOTEVENTS_TOKEN
+  run('DELETE FROM sync_jobs')
+  run('DELETE FROM meta WHERE key=?', 'seasons:paused-credential')
+  try {
+    process.env.ROBOTEVENTS_TOKEN = 'synthetic-discovery-credential-a'
+    assert.ok(enqueueDiscovery())
+    let checkpointed = false, requests = 0
+    const result = await runNextDiscoveryJob({ checkpoint: async () => { checkpointed = get("SELECT status FROM sync_jobs").status === 'running' }, discover: async () => { assert.equal(checkpointed, true); requests++; return { stale: true, httpStatus: 401, status: 'upstream_http' } } })
+    assert.equal(result.status, 'failed'); assert.equal(requests, 1)
+    assert.equal(discoveryPauseStatus().seasons, true); assert.equal(enqueueDiscovery(undefined, Date.now() + 86400000), null)
+    process.env.ROBOTEVENTS_TOKEN = 'synthetic-discovery-credential-b'
+    assert.equal(discoveryPauseStatus().seasons, false); assert.ok(enqueueDiscovery())
+    assert.equal(JSON.stringify(jobSummary()).includes('synthetic-discovery-credential'), false)
+  } finally {
+    if (previous == null) delete process.env.ROBOTEVENTS_TOKEN; else process.env.ROBOTEVENTS_TOKEN = previous
+    run('DELETE FROM meta WHERE key=?', 'seasons:paused-credential'); run('DELETE FROM sync_jobs')
+  }
 })
 test('provider never retries authorization errors or malformed payloads', async () => {
   for (const status of [401, 403, 422]) {
