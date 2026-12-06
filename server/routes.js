@@ -200,7 +200,7 @@ async function dispatchApi(req, res, url) {
     }
 
     if (parts[0] === 'health') {
-      return sendJson(res, 200, { ok: true, events: db.listEvents().length, version: 1, wokeAt: new Date().toISOString() })
+      return sendJson(res, 200, { ok: true, events: db.listEvents().length, version: 1, release: process.env.RENDER_GIT_COMMIT || null, wokeAt: new Date().toISOString() })
     }
 
     // Team onboarding. This resolves a team number to the official record(s) behind it and
