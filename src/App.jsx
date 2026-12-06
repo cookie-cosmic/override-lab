@@ -26,7 +26,7 @@ import { navigate, parseHash } from './router.js'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import { THEMES, useTheme } from './theme.js'
 import SeasonPicker from './components/SeasonPicker.jsx'
-import { getSelectedSeason } from './season/context.js'
+import { getSelectedSeason, setAutomaticSeason } from './season/context.js'
 
 // Six primary destinations plus Settings. Everything else is a tab inside one of them.
 const NAV = [
@@ -213,6 +213,7 @@ function Shell() {
 
   const { data: eventsData, loading: eventsLoading, reload: reloadEvents } = useApi(endpoints.events())
   const { data: seasonRegistry } = useApi('/api/seasons')
+  useLayoutEffect(() => { setAutomaticSeason(seasonRegistry?.activeCompetition?.id) }, [seasonRegistry?.activeCompetition?.id])
   const eventSeasonScope = getSelectedSeason() || String(seasonRegistry?.activeCompetition?.id || 'automatic-unverified')
   const rememberedEvent = storedEvent.season === eventSeasonScope ? storedEvent : { sku: null, name: null }
   const events = Array.isArray(eventsData?.events) ? eventsData.events : []
@@ -353,7 +354,7 @@ function Shell() {
           <SeasonPicker onChange={changeSeason} />
           <ThemeMenu />
         </PublicHeader>
-        <main className="content page-enter" id="main-content" key={`${view}:${getSelectedSeason()}`}>
+        <main className="content page-enter" id="main-content" key={`${view}:${eventSeasonScope}`}>
           <ErrorBoundary key={`${view}:${route.segs.join('/')}:${route.q.toString()}`}>
           {view === 'home' && <PublicHome />}
           {view === 'teams' && <PublicTeams query={route.q} />}
@@ -524,7 +525,7 @@ function Shell() {
           </div>
         </header>
 
-        <main className="content page-enter" id="main-content" key={`${view}:${getSelectedSeason()}`}>
+        <main className="content page-enter" id="main-content" key={`${view}:${eventSeasonScope}`}>
           <ErrorBoundary key={`${view}:${route.segs.join('/')}:${route.q.toString()}`}>
           {view === 'home' && (isChapter && !isTeam ? <Chapter query={route.q} /> : <Home query={route.q} />)}
           {view === 'teams' && <PublicTeams query={route.q} />}

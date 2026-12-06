@@ -35,8 +35,12 @@ try {
       lookupSeasons.push(url.searchParams.get('season'))
       body = { team: url.searchParams.get('team'), matches: 2, avgScore: 10, cv: 0.2 }
     } else if (url.pathname.startsWith('/api/workspace/')) {
-      if (url.pathname === '/api/workspace/replays' && route.request().method() === 'POST') replayWrites.push({ season: url.searchParams.get('season'), ...route.request().postDataJSON() })
       body = { records: [], record: { id: 'synthetic-save' } }
+      if (url.pathname === '/api/workspace/replays' && route.request().method() === 'POST') {
+        const payload = route.request().postDataJSON(); replayWrites.push({ season: url.searchParams.get('season'), ...payload })
+        body.record = { ...payload, id: `synthetic-replay-${replayWrites.length}`, review: payload.replay.source.reviewed ? { status: 'team-reviewed', team: '1A' } : null }
+      }
+      if (url.pathname.endsWith('/promote')) body = { created: 1, superseded: 0 }
     }
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) })
   })
@@ -52,6 +56,7 @@ try {
   await inputs.nth(0).press('Enter')
   await page.waitForTimeout(100)
   assert.equal(lookups.filter(t => t === '75019D').length, 1)
+  assert.equal(lookupSeasons[0], '9001', 'Automatic season must resolve to the discovered upstream ID')
   for (const [i, team] of ['75019D', '2B', '3C', '4D'].entries()) {
     await inputs.nth(i).fill(team)
     await inputs.nth(i).press('Enter')
@@ -112,6 +117,19 @@ try {
   assert.equal(await page.locator('.replay-lab').evaluate(el => el.scrollWidth <= el.clientWidth + 1), true, 'replay must fit mobile viewport')
   await page.getByRole('combobox', { name: 'Competition season', exact: true }).selectOption('9001')
   assert.equal(await page.getByRole('heading', { name: 'Replay review', exact: true }).count(), 0, 'season change clears locally imported private replay')
+  await page.getByLabel('Import replay JSON', { exact: true }).setInputFiles({ name: 'synthetic-override-observation.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...replay, seasonId: '9001' })) })
+  await page.getByText('Reviewed capability evidence', { exact: true }).click()
+  await page.getByLabel('Attempt starts at (seconds)', { exact: true }).fill('0')
+  await page.getByLabel('Attempt ends at (seconds)', { exact: true }).fill('1')
+  await page.getByLabel('Observation date and time', { exact: true }).fill('2026-01-01T10:00')
+  await page.getByRole('button', { name: 'Add measured capability', exact: true }).click()
+  assert.equal(await page.getByRole('button', { name: 'Promote saved reviewed evidence', exact: true }).isDisabled(), true)
+  await page.getByRole('checkbox', { name: /Our team reviewed these observations/ }).check()
+  await page.getByRole('button', { name: 'Save replay revision', exact: true }).click()
+  await page.getByRole('button', { name: 'Promote saved reviewed evidence', exact: true }).click()
+  await page.getByText('1 reviewed capability observations promoted; 0 earlier observations superseded. No official scoring was changed.', { exact: true }).waitFor()
+  assert.equal(replayWrites.at(-1).replay.events[0].type, 'capability-observation')
+  assert.equal(replayWrites.at(-1).season, '9001')
   assert.deepEqual(errors, [])
   console.log('Browser checks passed: lookup, worker optimization, cancellation, save, mobile layout, season gates/isolation/reset, dossier radar, Trophy Shelf, comparison, simulation transfer and future-season replay import/scrubbing/private save/reset. APIs are synthetic fixtures; authorization is separately tested.')
 } finally { await browser?.close(); await new Promise(resolve => server.close(resolve)) }

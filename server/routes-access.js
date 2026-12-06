@@ -49,6 +49,7 @@ import { hasFeature } from './access.js'
 import { PRIORS } from '../src/strategy/capabilities.js'
 import { selectedSeason } from './season.js'
 import { validateReplay } from '../shared/replay.js'
+import { inactiveReplayEvidence, promoteReplayEvidence, retractReplayEvidence } from './replay-evidence.js'
 import {
   COLLECTIONS,
   bundle,
@@ -478,6 +479,10 @@ export async function handleWorkspace(req, res, url, parts, q, method, access) {
       delete data.collections['strategy-observations']
     }
     if (!hasFeature(access, 'streamAnalysis')) delete data.collections.replays
+    if (data.collections['strategy-observations']) {
+      const inactive = inactiveReplayEvidence(team)
+      data.collections['strategy-observations'] = data.collections['strategy-observations'].filter(record => !inactive.has(record.id))
+    }
     return sendJson(res, 200, data)
   }
 
@@ -494,14 +499,21 @@ export async function handleWorkspace(req, res, url, parts, q, method, access) {
   if (collection === 'replays' && !hasFeature(access, 'streamAnalysis')) return sendJson(res, 403, { error: 'Replay access required', code: 'feature_locked' })
   const seasonScoped = collection.startsWith('strateg') || collection === 'replays'
   const seasonId = seasonScoped && q.get('season') ? String((await selectedSeason(q.get('season'))).id) : null
+  if (collection === 'replays' && seg[1] && seg[2] === 'promote' && method === 'POST') {
+    if (!hasFeature(access, 'simulation')) return sendJson(res, 403, { error: 'Simulation access required', code: 'feature_locked' })
+    const result = promoteReplayEvidence(team, seg[1])
+    audit({ actorKind: access.kind, team, action: 'replay.evidence.promoted', detail: { id: seg[1], ...result } })
+    return sendJson(res, 200, result)
+  }
 
   if (seg.length === 1 && method === 'GET') {
     const event = q.get('event') || null
     const rows = event
       ? all('SELECT * FROM ws_records WHERE team_number = ? AND collection = ? AND event_sku = ? AND deleted_at IS NULL ORDER BY created_at', team, collection, event)
       : all('SELECT * FROM ws_records WHERE team_number = ? AND collection = ? AND deleted_at IS NULL ORDER BY created_at', team, collection)
+    const inactive = collection === 'strategy-observations' ? inactiveReplayEvidence(team) : new Set()
     return sendJson(res, 200, {
-      records: rows.map((r) => ({ ...JSON.parse(r.data || '{}'), id: r.id, eventSku: r.event_sku, createdAt: r.created_at, updatedAt: r.updated_at })).filter(r => !seasonScoped || (seasonId === null ? r.seasonId == null : String(r.seasonId) === seasonId))
+      records: rows.filter(r => !inactive.has(r.id)).map((r) => ({ ...JSON.parse(r.data || '{}'), id: r.id, eventSku: r.event_sku, createdAt: r.created_at, updatedAt: r.updated_at })).filter(r => !seasonScoped || (seasonId === null ? r.seasonId == null : String(r.seasonId) === seasonId))
     })
   }
   if (seg.length === 1 && method === 'POST') {
@@ -541,7 +553,9 @@ export async function handleWorkspace(req, res, url, parts, q, method, access) {
     return sendJson(res, 200, { record: update(team, collection, seg[1], await body(req)) })
   }
   if (seg[1] && method === 'DELETE') {
-    return sendJson(res, 200, remove(team, collection, seg[1]))
+    const result = remove(team, collection, seg[1])
+    if (collection === 'replays') retractReplayEvidence(team, seg[1])
+    return sendJson(res, 200, result)
   }
   if (seg[1] && seg[2] === 'restore' && method === 'POST') {
     return sendJson(res, 200, restore(team, collection, seg[1]))

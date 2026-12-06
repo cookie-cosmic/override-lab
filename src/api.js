@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { getSelectedSeason } from './season/context.js'
+import { getEffectiveSeason } from './season/context.js'
 
 // The UI can be served from a different origin than the API: Firebase Hosting carries the
 // static build while the Node server answers /api elsewhere. Same-origin builds leave this
@@ -82,7 +82,7 @@ export async function api(path, opts = {}) {
     if (!params.has('workspaceTeam')) params.set('workspaceTeam', ownerWorkspaceTeam)
     path = `${pathname}?${params}`
   }
-  const season = getSelectedSeason()
+  const season = getEffectiveSeason()
   if (season && (/^\/api\/(history|rankings|teams\/(?:lookup|dossier)|season(?:\/|$)|find|resolve|ingest|workspace\/(?:strategies|strategy-observations|replays))(?:\b|\/)/.test(path) || /^\/api\/events(?:\?|$)/.test(path))) {
     const [pathname, query = ''] = path.split('?')
     const params = new URLSearchParams(query)

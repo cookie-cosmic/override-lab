@@ -38,7 +38,8 @@ Implementation order:
 | Feature degradation | Unsupported selected games withhold Override field/tactical tools; generic statistics remain separate | Centralize every legacy season-dependent feature |
 | Privacy | Workspace-scoped scouting store, request-local analysis scope and cache keys, public exclusion, owner-only legacy review | Complete platform-wide privacy audit, offline private-data policy |
 | Recordings | Stream Finder automatically indexes archived upstream match links and submitted event streams; deduplicated source candidates, explicit match associations, timestamp provenance, correction-sensitive hashes and unavailable states | Discovery from event webpages/authorized channel APIs, remote availability checks and reviewed match-start certification |
-| Replay | Shared validated format; private JSON import/export, manual annotation, observed/telemetry/simulated playback, local video, timeline/speed/robot/trail/density controls, season isolation and immutable corrections | Game-specific field assets, scoring-event semantics, representative optimizer traces and evidence promotion |
+| Replay | Shared validated format; private JSON import/export, manual annotation, observed/telemetry/simulated playback, local video, timeline/speed/robot/trail/density controls, season isolation and immutable corrections | Game-specific field assets, scoring-event semantics and representative optimizer traces |
+| Reviewed learning | Measured intervals/binary outcomes, build revisions, observation dates, saved team review, explicit promotion, idempotency, correction supersession and source-deletion retraction; supported Override adapter only | Automated observation extraction, empirical calibration and broader game adapters |
 | Capture/CV | Local video review without upload | Capture, tracking, calibration, CV processing and retention jobs remain incomplete |
 | Practice/watchlists | Existing tools preserved | New season-aware universal workflows remain incomplete |
 
@@ -73,6 +74,10 @@ Unowned legacy scouting stays intact in its original table. It is excluded from 
 
 ## Verification
 
+Reviewed replay evidence adds `server/replay-evidence.js` and two additive SQLite tables: `replay_evidence_batches` tracks the current promoted revision of a replay lineage; `replay_evidence_links` retains observation provenance and active/superseded state. Raw replay and strategy records remain in `ws_records`. Corrections replace the active evidence set without counting old measurements twice. Deleting a source retracts its evidence; restoring it requires a new reviewed correction. Promotion requires both Stream Analysis and Simulation permissions, a server-recorded team review, an owning-workspace source and a supported season adapter. Simulations and video-only references cannot train real capability estimates. Duration observations must match the marked interval; probability observations record individual binary outcomes. This changes private prior inputs, not official scores or public ratings, and does not establish predictive accuracy.
+
+Automatic season selection now supplies the discovered upstream ID to scoped APIs and browser history caches. The picker retains its Automatic label, while workspace requests resolve the actual season. Main content remounts when the effective season changes.
+
 Baseline: build and existing 41 HTTP security checks passed before implementation. There are no existing lint or type-check commands; build success is not described as those checks passing.
 
 Current executed checks:
@@ -83,6 +88,7 @@ Current executed checks:
 - Existing Strategy Lab unit/data tests: 17 passed. Synthetic Quick optimization including sensitivity measured approximately 4.7 seconds per run on this machine.
 - HTTP access/security suite: 48 passed, including scoped scouting, public exclusion, forged-workspace attempts, owning-team private analysis, replay feature/ownership gates, immutable corrections, rejection of client scoring certification, public recording-index privacy and real HTTP alignment ambiguity handling.
 - Replay contract tests: 5 passed, including source provenance, unknown intervals, bounded interpolation, malformed/oversized input, allowed video origins and dense trajectory lookup.
+- Reviewed evidence tests: 5 passed, including private capability updates, idempotency, supersession, duplicate/branch rejection, deletion retraction, source/adapter gates and measurement validation. Browser checks cover adding a measured interval, reviewing/saving it, and explicitly promoting the saved version; API responses are synthetic in that browser check.
 - Recording contract tests: 7 passed, covering URL/timestamp validation, deduplication, missing recordings, cross-event and cross-field exclusion, schedule provenance and ambiguous/multi-day alignment.
 - Focused scouting regression: 3 passed; the original unauthenticated disclosure was reproduced before the fix, and legacy data remains preserved.
 - Real bundled browser/worker flow with synthetic APIs: passed for input behavior, optimization, cancellation, saves, mobile, future-game gating, context reset, radar, awards, comparisons, transfer, Stream Finder/legacy stream routing and future-season replay import/annotation/scrubbing/private save/reset. Native Field labels now reference their controls for accessible interaction.
@@ -100,6 +106,8 @@ Before enabling scheduled discovery, configure a high-entropy `INFINITY_JOB_TOKE
 The small rules core has been checked against a synthetic structurally different game, not certified for every official game. Current Override tactical code remains experimental and is not automatically adapted to novel mechanics. Existing Strategy Lab limitations in `docs/strategy-lab.md` still apply.
 
 ## Performance and cost assumptions
+
+Latest reviewed-evidence checkpoint: main JavaScript 481.1 kB / 143.0 kB gzip; Replay Lab 20.5 kB / 7.4 kB gzip; Strategy Lab 19.4 kB / 7.3 kB gzip plus shared capabilities. The latest synthetic Quick optimizer test measured about 9.6 seconds/run while other verification was running, versus about 4.7 seconds in an earlier run. These are local measurements, not a service latency guarantee. All 17 strategy checks passed. Unknown/loading season metadata now withholds tactical tools until an adapter can be identified; generic Match Simulation and Replay remain available.
 
 Discovery claims are checkpointed to the existing recovery service before upstream work. Renewals update the local SQLite lease every 30 seconds. Five claims exhaust recovery attempts, including repeated crashes. Missing/rejected server credentials pause automatic season requests until the credential fingerprint changes; diagnostics expose pause flags, not fingerprints or tokens. This remains a single-writer service: cross-instance fencing and job-wide wall-clock budgets are not implemented. Checkpoint writes add recovery-service traffic and snapshot cost to the existing quotas.
 

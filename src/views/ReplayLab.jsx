@@ -1,18 +1,20 @@
 import React, { useEffect, useState } from 'react'
 import { useWorkspace } from '../access/workspace.js'
-import { endpoints, useApi } from '../api.js'
+import { endpoints, jpost, useApi } from '../api.js'
+import { PRIORS } from '../strategy/capabilities.js'
 import { validateReplay } from '../../shared/replay.js'
 import ReplayPlayer from '../components/ReplayPlayer.jsx'
 import RecordingFinder from '../components/RecordingFinder.jsx'
 import { Card, Btn, Field, Note } from '../components/ui.jsx'
 
-export default function ReplayLab({ sku, matchKey, seasonId }) {
+export default function ReplayLab({ sku, matchKey, seasonId, capabilityAdapter = false }) {
   const history = useWorkspace('replays', sku, seasonId)
   const { data: event } = useApi(sku ? endpoints.matches(sku) : null)
   const [replay, setReplay] = useState(null), [original, setOriginal] = useState(null)
   const [title, setTitle] = useState('Match review'), [error, setError] = useState(''), [message, setMessage] = useState(''), [busy, setBusy] = useState(false)
   const [video, setVideo] = useState(null), [duration, setDuration] = useState(''), [teamInput, setTeamInput] = useState(''), [selectedMatch, setSelectedMatch] = useState(matchKey || '')
   const [annotation, setAnnotation] = useState({ robot: '', t: '', x: '', y: '', unknown: false }), [sourceUrl, setSourceUrl] = useState('')
+  const [evidence, setEvidence] = useState({ metric: 'cycleSeconds', start: '', end: '', outcome: '1', revision: 'current', observedAt: '' })
   const archivedMatch = replay?.matchKey ? event?.matches?.find(m => m.key === replay.matchKey) : null
   useEffect(() => () => { if (video) URL.revokeObjectURL(video) }, [video])
   const accept = (value, record = null) => {
@@ -39,6 +41,15 @@ export default function ReplayLab({ sku, matchKey, seasonId }) {
     const point = { t: Number(annotation.t), x: annotation.unknown ? null : Number(annotation.x), y: annotation.unknown ? null : Number(annotation.y), confidence: null }
     const next = { ...replay, source: { ...replay.source, reviewed: false }, robots: replay.robots.map(r => r.id === annotation.robot ? { ...r, positions: [...r.positions.filter(p => p.t !== point.t), point].sort((a, b) => a.t - b.t) } : r) }
     setReplay(validateReplay(next)); setMessage('Observation added locally. Save a revision to share it with your team.')
+  })
+  const addEvidence = () => attempt(() => {
+    if (!capabilityAdapter || !['manual', 'observed', 'telemetry'].includes(replay.source.kind)) throw new Error('A supported adapter and real observed source are required.')
+    const start = Number(evidence.start), end = Number(evidence.end), prior = PRIORS[evidence.metric]
+    if (evidence.start === '' || evidence.end === '' || !Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start || end > replay.durationSeconds || !evidence.observedAt || !Number.isFinite(Date.parse(evidence.observedAt)) || Date.parse(evidence.observedAt) > Date.now() + 60000 || !annotation.robot || !evidence.revision.trim()) throw new Error('Supply an observed interval, robot, build revision and non-future observation date.')
+    const value = prior.family === 'beta' ? Number(evidence.outcome) : end - start
+    if (prior.family !== 'beta' && (value <= 0 || value > 120)) throw new Error('Measured durations must be greater than zero and at most 120 seconds.')
+    const marker = { type: 'capability-observation', observationId: crypto.randomUUID(), robotId: annotation.robot, t: end, metric: evidence.metric, value, revision: evidence.revision.trim(), startSeconds: start, endSeconds: end, observedAt: new Date(evidence.observedAt).toISOString() }
+    setReplay(validateReplay({ ...replay, source: { ...replay.source, reviewed: false }, events: [...(replay.events || []), marker] })); setMessage('Capability evidence added locally. Review and save a revision before promoting it.')
   })
   return <div className="replay-lab">
     {sku && <RecordingFinder key={sku} sku={sku} matchKey={matchKey} />}
@@ -71,9 +82,27 @@ export default function ReplayLab({ sku, matchKey, seasonId }) {
         <label><input type="checkbox" checked={annotation.unknown} onChange={e => setAnnotation(a => ({ ...a, unknown: e.target.checked }))} /> Position is unknown at this timestamp</label>
         <p><Btn onClick={addPoint}>Add observation</Btn></p>
       </details>
+      <details><summary>Reviewed capability evidence</summary>
+        <Note>Only measured real observations can update the private experimental strategy model. Review source footage and robot identity. Simulation output cannot train capability estimates.</Note>
+        {!capabilityAdapter ? <p>Capability promotion is pending a supported game adapter for this season.</p> : <>
+          <div className="brief-grid">
+            <Field label="Capability observation robot"><select value={annotation.robot} onChange={e => setAnnotation(a => ({ ...a, robot: e.target.value }))}>{replay.robots.map(r => <option key={r.id} value={r.id}>{r.team || r.id}</option>)}</select></Field>
+            <Field label="Capability metric"><select value={evidence.metric} onChange={e => setEvidence(v => ({ ...v, metric: e.target.value }))}>{Object.keys(PRIORS).map(metric => <option key={metric}>{metric}</option>)}</select></Field>
+            <Field label="Attempt starts at (seconds)"><input type="number" step="any" value={evidence.start} onChange={e => setEvidence(v => ({ ...v, start: e.target.value }))} /></Field>
+            <Field label="Attempt ends at (seconds)"><input type="number" step="any" value={evidence.end} onChange={e => setEvidence(v => ({ ...v, end: e.target.value }))} /></Field>
+            {PRIORS[evidence.metric].family === 'beta' && <Field label="Observed attempt outcome"><select value={evidence.outcome} onChange={e => setEvidence(v => ({ ...v, outcome: e.target.value }))}><option value="1">Occurred / successful (1)</option><option value="0">Did not occur / failed (0)</option></select></Field>}
+            <Field label="Observed robot build revision"><input maxLength={80} value={evidence.revision} onChange={e => setEvidence(v => ({ ...v, revision: e.target.value }))} /></Field>
+            <Field label="Observation date and time"><input type="datetime-local" value={evidence.observedAt} onChange={e => setEvidence(v => ({ ...v, observedAt: e.target.value }))} /></Field>
+          </div>
+          <Btn onClick={addEvidence}>Add measured capability</Btn>
+        </>}
+        {(replay.events || []).filter(event => event.type === 'capability-observation').map((event, index) => <p key={event.observationId || index} className="tiny">{event.robotId} · {event.metric}: {event.value} · build {event.revision} · {event.startSeconds}–{event.endSeconds}s <Btn size="sm" onClick={() => setReplay(r => ({ ...r, source: { ...r.source, reviewed: false }, events: r.events.filter(marker => marker !== event) }))}>Remove evidence</Btn></p>)}
+      </details>
       <Field label="Private replay title"><input value={title} maxLength={160} onChange={e => setTitle(e.target.value)} /></Field>
       {replay.source.kind !== 'simulated' && <label><input type="checkbox" checked={replay.source.reviewed === true} onChange={e => setReplay(r => ({ ...r, source: { ...r.source, reviewed: e.target.checked } }))} /> Our team reviewed these observations; this does not certify scoring.</label>}
-      <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: 12 }}><Btn disabled={busy || history.loading} onClick={async () => { setBusy(true); setError(''); try { const saved = await history.add({ title, replay, correctionOf: original?.id || null }); setOriginal(saved); setMessage('Replay revision saved privately to your team workspace.') } catch (e) { setError(e.message) } finally { setBusy(false) } }}>{busy ? 'Saving…' : 'Save replay revision'}</Btn><Btn onClick={exportReplay}>Export replay JSON</Btn></div>
+      <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: 12 }}><Btn disabled={busy || history.loading} onClick={async () => { setBusy(true); setError(''); try { const saved = await history.add({ title, replay, correctionOf: original?.id || null }); setOriginal(saved); if (saved.replay) setReplay(saved.replay); setMessage('Replay revision saved privately to your team workspace.') } catch (e) { setError(e.message) } finally { setBusy(false) } }}>{busy ? 'Saving…' : 'Save replay revision'}</Btn><Btn onClick={exportReplay}>Export replay JSON</Btn>
+        {capabilityAdapter && <Btn disabled={busy || original?.review?.status !== 'team-reviewed' || JSON.stringify(original?.replay) !== JSON.stringify(replay)} onClick={async () => { setBusy(true); setError(''); try { const result = await jpost(`/api/workspace/replays/${encodeURIComponent(original.id)}/promote`, {}); setMessage(`${result.created} reviewed capability observations promoted; ${result.superseded} earlier observations superseded. No official scoring was changed.`) } catch (e) { setError(e.message) } finally { setBusy(false) } }}>Promote saved reviewed evidence</Btn>}
+      </div>
       {original && <p className="tiny dim">Revision follows {original.id}. Earlier observations remain preserved.</p>}
     </Card>}
     <Card title="Saved private replays">

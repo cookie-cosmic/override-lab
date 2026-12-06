@@ -23,7 +23,7 @@ export default function Simulation({ query, sku }) {
   const { data: registry } = useApi('/api/seasons')
   const selected = getSelectedSeason()
   const selectedRecord = selected ? registry?.seasons?.find(s => String(s.id) === selected) : registry?.activeCompetition
-  const gamePending = selected ? !/\boverride\b/i.test(selectedRecord?.name || '') : selectedRecord && !/\boverride\b/i.test(selectedRecord.name)
+  const gamePending = !selectedRecord || !/\boverride\b/i.test(selectedRecord.name)
   const initial = TABS.some((t) => t.id === query?.get('tab')) ? query.get('tab') : 'field'
   const [tab, setTab] = useState(initial)
   useEffect(() => { setTab(initial) }, [initial])
@@ -46,7 +46,7 @@ export default function Simulation({ query, sku }) {
         ))}
       </nav>
       {['field', 'strategy'].includes(tab) && gamePending && <Note>Game configuration pending for {selectedRecord?.name || 'this season'}. Team statistics, event browsing, private workspaces, Match Replay and statistical Match Simulation remain available. A reviewed game adapter is required for field simulation and tactical optimization.</Note>}
-      {tab === 'replay' && <Gate feature="streamAnalysis" title="Match Replay"><Suspense fallback={<p role="status">Loading Match Replay…</p>}><ReplayLab key={`${authorizedTeam || activeNumber}:${selected || ''}:${sku || ''}`} sku={sku} matchKey={query?.get('match')} seasonId={selected || selectedRecord?.id || null} /></Suspense></Gate>}
+      {tab === 'replay' && <Gate feature="streamAnalysis" title="Match Replay"><Suspense fallback={<p role="status">Loading Match Replay…</p>}><ReplayLab key={`${authorizedTeam || activeNumber}:${selected || ''}:${sku || ''}`} sku={sku} matchKey={query?.get('match')} seasonId={selected || selectedRecord?.id || null} capabilityAdapter={/\boverride\b/i.test(selectedRecord?.name || '')} /></Suspense></Gate>}
       {tab === 'strategy' && !gamePending && <Gate feature="simulation" title="Strategy Lab"><Suspense fallback={<p role="status">Loading Strategy Lab…</p>}><StrategyLab key={`${authorizedTeam || activeNumber}:${query?.get('own') || ''}:${sku}:${query?.get('match') || ''}`} query={query} sku={sku} /></Suspense></Gate>}
 
       {tab === 'field' && !gamePending && (
