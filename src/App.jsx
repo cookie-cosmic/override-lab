@@ -13,7 +13,7 @@ import DataPage from './views/DataPage.jsx'
 import Chapter from './views/Chapter.jsx'
 import Owner, { OwnerViewTeam } from './views/Owner.jsx'
 import PublicTeam from './views/PublicTeam.jsx'
-import { PublicHeader, PublicFooter, PublicHome, PublicTeams, PublicCompetitions } from './views/PublicSite.jsx'
+import { PublicHeader, PublicFooter, PublicTeams, PublicCompetitions } from './views/PublicSite.jsx'
 import { ChapterLogin, TeamLogin, ChapterAdmin } from './views/AccessPages.jsx'
 import { Btn, Empty } from './components/ui.jsx'
 import Icon from './components/Icons.jsx'
@@ -356,7 +356,7 @@ function Shell() {
         </PublicHeader>
         <main className="content page-enter" id="main-content" key={`${view}:${eventSeasonScope}`}>
           <ErrorBoundary key={`${view}:${route.segs.join('/')}:${route.q.toString()}`}>
-          {view === 'home' && <PublicHome />}
+          {view === 'home' && <Home />}
           {view === 'teams' && <PublicTeams query={route.q} />}
           {view === 'competitions' && <PublicCompetitions />}
           {view === 'public' && (
