@@ -8,6 +8,7 @@ export default function RecordingFinder({ sku, matchKey = null, navigate, revisi
   const rows = useMemo(() => (data?.matches || []).filter(row => (!matchKey || row.matchKey === matchKey) && (!filter || `${row.teams.join(' ')} ${row.division || ''} ${row.field || ''} ${row.matchNumber}`.toLowerCase().includes(filter.toLowerCase()))), [data, filter, matchKey])
   if (!sku) return null
   return <Card title="Stream Finder" subtitle="Archived source links and timestamp provenance">
+    <Note>Video coverage is limited. VEX Worlds recordings may be linked when published. Other events often have no recording in the archive: add a public YouTube stream in Video Review or review a local file in Match Replay. No video means no video analysis; published-score match analysis still works. Embedding may be blocked by the uploader; use the source link.</Note>
     {loading && !data ? <p role="status">Checking archived recording links…</p> : error ? <ErrorBox error={error} onRetry={reload} /> : <>
       <Note>{data?.coverage?.note} Video availability and rights must be checked at the source. Scheduled match times are approximate cues.</Note>
       {data?.coverage?.truncated && <Note tone="warn">Large event: this index is truncated. Open the official source for full coverage.</Note>}

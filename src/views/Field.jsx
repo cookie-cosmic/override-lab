@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useTeam } from '../team/TeamContext.jsx'
+import { useAccess } from '../access/AccessContext.jsx'
 import { peekTeam, writeTeamData } from '../team/store.js'
 import { useTeamStore } from '../team/TeamContext.jsx'
 import {
@@ -147,7 +148,8 @@ function StackView({ stack, goal, onChange }) {
 
 export default function Field({ query }) {
   const { active, prefs, setPref } = useTeam()
-  const team = active?.number || null
+  const { team: sessionTeam } = useAccess()
+  const team = sessionTeam || active?.number || null
   const [scenario, setScenario] = useState(() => normalizeScenario(peekTeam(team, 'field-draft', emptyScenario())))
   const [goalId, setGoalId] = useState(8)
   const [pinPreset, setPinPreset] = useState('red')
@@ -156,7 +158,7 @@ export default function Field({ query }) {
   const [name, setName] = useState('')
   const [note, setNote] = useState('')
   const [linkCopied, setLinkCopied] = useState(false)
-  const { value: saved, save: saveSaved } = useTeamStore('field-scenarios', { items: [] })
+  const { value: saved, save: saveSaved } = useTeamStore('field-scenarios', { items: [] }, team)
   const loadedTeam = useRef(team)
 
   useEffect(() => {
@@ -257,7 +259,7 @@ export default function Field({ query }) {
     }
   }
 
-  if (!active) {
+  if (!team) {
     return (
       <Empty>
         Choose a team first — field scenarios are saved per team.{' '}
@@ -270,7 +272,7 @@ export default function Field({ query }) {
     <div className="field-layout">
       <Card
         title="Override field"
-        subtitle={`${active.number} · click a goal to edit it, a toggle to change its state`}
+        subtitle={`${team} · click a goal to edit it, a toggle to change its state`}
         right={
           <div className="row" style={{ gap: 6 }}>
             <Btn size="sm" onClick={undo} disabled={!past.length}>Undo</Btn>
@@ -519,7 +521,7 @@ export default function Field({ query }) {
         </p>
       </Card>
 
-      <Card title="Saved scenarios" subtitle={`${active.number} only`}>
+      <Card title="Saved scenarios" subtitle={`${team} only`}>
         <div className="save-row">
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Scenario name" maxLength={40} />
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" maxLength={80} />
@@ -557,7 +559,7 @@ export default function Field({ query }) {
           </Table>
         )}
         <Note>
-          Scenarios are stored in this browser under {active.number}. Switching teams never overwrites another team&apos;s
+          Scenarios are stored in this browser under {team}. Switching teams never overwrites another team&apos;s
           saved field work.
         </Note>
       </Card>

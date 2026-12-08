@@ -860,12 +860,13 @@ async function dispatchApi(req, res, url) {
       const roster = db.getTeams(sku)
       const matches = matchList(sku) || []
       const profiles = {}
-      const missing = roster.filter(t => !matches.some(m => m.scored && [...m.red, ...m.blue].includes(t.number)))
+      // Reviewing posted matches needs no roster-wide upstream history requests.
+      const missing = q.get('mode') === 'reviews' ? [] : roster.filter(t => !matches.some(m => m.scored && [...m.red, ...m.blue].includes(t.number))).slice(0, 24)
       let cursor = 0
       await Promise.all(Array.from({ length: Math.min(4, missing.length) }, async () => {
         while (cursor < missing.length) {
           const row = missing[cursor++]
-          try { profiles[row.number] = await teamHistory(row.number, { token: clientToken }) }
+          try { profiles[row.number] = await teamHistory(row.number, { token: authToken, seasonId: q.get('season') }) }
           catch (error) { profiles[row.number] = { error: error.message } }
         }
       }))

@@ -174,9 +174,9 @@ export function useTeam() {
  * `initial` is used only when the active team has nothing saved under this scope. The key is
  * part of the state identity, so a switch remounts the value instead of merging old and new.
  */
-export function useTeamStore(scope, initial) {
+export function useTeamStore(scope, initial, selectedTeam = null) {
   const { activeNumber, markDirty, clearDirty } = useTeam()
-  const team = activeNumber || null
+  const team = selectedTeam || activeNumber || null
   const initialRef = useRef(initial)
   const [value, setValue] = useState(() => (team ? readTeamData(team, scope, initialRef.current) : initialRef.current))
   const [loadedFor, setLoadedFor] = useState(team)
