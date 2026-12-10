@@ -22,7 +22,7 @@ export async function handleDominionWorkspace(req,res,seg,q,method,access,team) 
   const event=q.get('event'),season=q.get('season')
   if(seg.length===1 && method==='GET'){
     let out=records(team,collection,event,season)
-    if(collection==='dominion-checkpoints') out=q.get('checkpoint') ? out.filter(r=>r.id===q.get('checkpoint')) : out.map(({id,eventSku,createdAt,seasonId,stateHash})=>({id,eventSku,createdAt,seasonId,stateHash}))
+    if(collection==='dominion-checkpoints') out=q.get('checkpoint') ? out.filter(r=>r.id===q.get('checkpoint')) : out.map(({id,eventSku,createdAt,recordedAt,seasonId,stateHash})=>({id,eventSku,createdAt,recordedAt,seasonId,stateHash}))
     sendJson(res,200,{records:out});return true
   }
   if(seg[1] && seg[2]==='restore' && method==='POST'){sendJson(res,200,restore(team,collection,seg[1]));return true}

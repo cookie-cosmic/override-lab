@@ -3,6 +3,7 @@ import * as db from './db.js'
 import { buildRatings, teamsOf, isScored } from './engine/ratings.js'
 import { getSeason, listSeasons } from './season-registry.js'
 import { tournamentRules } from '../shared/dominion/rules.js'
+import { importOfficialEliminations } from '../shared/dominion/official.js'
 import { reconcileOfficial } from '../shared/dominion/standings.js'
 export function normalizeTournamentMatch(m) {
   const sides = teamsOf(m), details = m.score_details || {}, participants = Object.values(details).flatMap(s => s?._participation || [])
@@ -11,7 +12,7 @@ export function normalizeTournamentMatch(m) {
   const awp = Object.fromEntries(['red','blue'].map(side => [side, typeof details[side]?.autonomous_win_point === 'boolean' ? details[side].autonomous_win_point : null]))
   let autoWinner = null
   if (typeof details.red?.autonomous_bonus === 'boolean' && typeof details.blue?.autonomous_bonus === 'boolean') autoWinner = details.red.autonomous_bonus && details.blue.autonomous_bonus ? 'tie' : details.red.autonomous_bonus ? 'red' : details.blue.autonomous_bonus ? 'blue' : 'none'
-  return { key: m.match_key, division: m.division, round: m.round, matchnum: m.matchnum, scheduled: m.scheduled, field: m.field, ...sides, redScore: m.red_score, blueScore: m.blue_score, completed: isScored(m), participationKnown,
+  return { key: m.match_key, division: m.division, round: m.round, instance: m.instance, matchnum: m.matchnum, scheduled: m.scheduled, field: m.field, ...sides, redScore: m.red_score, blueScore: m.blue_score, completed: isScored(m), participationKnown,
     surrogates: participants.filter(p => p.surrogate).map(p => p.team), disqualified: participants.filter(p => p.disqualified).map(p => p.team), awp, autoWinner }
 }
 export function tournamentSnapshot(sku, team, division = null) {
@@ -49,7 +50,8 @@ export function tournamentSnapshot(sku, team, division = null) {
   const syncedAt = raw._provenance?.fetched_at || null
   const snapshot = { sku, team, event: { name: event.name, season: event.season, seasonId: season?.id || null }, division: selected, divisions, teams, matches, allMatches: all.map(normalizeTournamentMatch), roster: db.getTeams(sku).map(t => ({number:t.number,name:t.name})), skills: db.getSkills(sku), rankings, rules, base: base?.rows || null, rankingBasis: base?.basis || null, profiles,
     syncedAt, stale: !syncedAt || Date.now()-Date.parse(syncedAt) > 120000, blockers, ready: !blockers.length, officialOrder: [...rankings].sort((a,b) => a.rank-b.rank).map(r => r.team),
-    eliminationBlocker: all.some(m => m.round > 2 && m.division === selected) ? 'Official elimination schedule is available: forecast drafting is disabled until verified alliance seeds and bracket results are imported.' : null,
+    publishedEliminations: importOfficialEliminations(all.filter(m => m.division === selected).map(normalizeTournamentMatch)),
+    eliminationBlocker: all.some(m => m.round > 2 && m.division === selected) ? 'Published elimination matches replace hypothetical drafting below. Alliance seeds, acceptance order and complete bracket constraints are not supplied by the current upstream match schema; championship forecasts remain unavailable.' : null,
     confidence: 'experimental; historical calibration unavailable', autoPrior: { red: 1/3, blue: 1/3, tie: 1/3 } }
   // Hash contains only public event state. Private assumptions are cached only in session-scoped UI memory.
   const {syncedAt: _syncedAt, stale: _stale, ...analyticalState} = snapshot

@@ -7,6 +7,7 @@ import { navigate } from '../router.js'
 import { strategyLink } from '../strategy/links.js'
 import { saveOffline, readOffline } from '../dominion/offline.js'
 import './dominion.css'
+import CheckpointEvaluation from './CheckpointEvaluation.jsx'
 import HypotheticalTournament from './HypotheticalTournament.jsx'
 import {rankingPointBounds} from '../../shared/dominion/planning.js'
 const budgets={quick:1000,standard:10000,deep:50000}
@@ -137,13 +138,24 @@ function ScenarioWorkspace({sku,team}) {
         <div className="table-wrap"><table className="table"><thead><tr><th>Candidate</th><th>Availability</th><th>Private note</th></tr></thead><tbody>{snap.teams.filter(t=>t!==team).map(t=><tr key={t}><td>{t}<div className="tiny dim">Strength {fmt(snap.profiles[t]?.mean)} · {snap.profiles[t]?.observations||0} results</div></td><td><label><input type="checkbox" checked={!unavailable.includes(t)} onChange={e=>setUnavailable(a=>e.target.checked?a.filter(x=>x!==t):[...a,t])}/> available</label></td><td><input aria-label={`${t} private draft note`} value={draftNotes[t]||''} maxLength="1000" onChange={e=>setDraftNotes(n=>({...n,[t]:e.target.value}))}/></td></tr>)}</tbody></table></div>
         <Btn onClick={async()=>{try{await drafts.add({mode:'hypothetical',candidates:snap.teams.filter(t=>t!==team).map(t=>({team:t,available:!unavailable.includes(t),note:draftNotes[t]||''}))});setMessage('Draft preparation board saved privately.')}catch(e){setError(e.message)}}}>Save draft board</Btn>
         {drafts.records.map(d=><Btn key={d.id} size="sm" variant="ghost" onClick={()=>{setUnavailable(d.candidates.filter(c=>!c.available).map(c=>c.team));setDraftNotes(Object.fromEntries(d.candidates.map(c=>[c.team,c.note])));setMessage('Draft board loaded. Rerun to update hypothetical selection.')}}>Load board · {new Date(d.createdAt).toLocaleString()}</Btn>)}
-        {finals&&own&&<><div className="stat-row"><Stat label="Captain probability" value={pct(own.captain,1)}/><Stat label="Selected partner probability" value={pct(own.partner,1)}/><Stat label="Finalist probability" value={pct(own.advancement.finalist,1)}/><Stat label="Championship probability" value={pct(own.advancement.champion,1)}/></div><p className="small">Potential partners: {own.partners.slice(0,6).map(p=>`${p.team} (${pct(p.probability,1)})`).join(', ')||'none sampled'}.</p></>}
+        {finals&&!snap.eliminationBlocker&&own&&<><div className="stat-row"><Stat label="Captain probability" value={pct(own.captain,1)}/><Stat label="Selected partner probability" value={pct(own.partner,1)}/><Stat label="Finalist probability" value={pct(own.advancement.finalist,1)}/><Stat label="Championship probability" value={pct(own.advancement.champion,1)}/></div><p className="small">Potential partners: {own.partners.slice(0,6).map(p=>`${p.team} (${pct(p.probability,1)})`).join(', ')||'none sampled'}.</p></>}
       </Card>
     </>}
-    {scenario?.representative.rounds.length>0&&<Card title="Elimination Outlook · hypothetical championship path" subtitle="One representative simulated bracket; alliance compositions vary across trials">
+    {snap?.publishedEliminations?.rounds.length>0&&<OfficialEliminations official={snap.publishedEliminations} sku={sku} team={team}/>}
+    {!snap?.eliminationBlocker&&scenario?.representative.rounds.length>0&&<Card title="Elimination Outlook · hypothetical championship path" subtitle="One representative simulated bracket; alliance compositions vary across trials">
       <div className="dominion-bracket">{scenario.representative.rounds.map((round,i)=><section key={i}><h4>{['Round of 16','Quarterfinal','Semifinal','Final'][i]}</h4>{round.filter(m=>m.red||m.blue).map((m,j)=><details key={j}><summary>{m.red?.teams.join('+')||'bye'} vs {m.blue?.teams.join('+')||'bye'}</summary><p>Representative winner: {m.winner?.teams.join('+')||'none'}. {m.bye?'Automatic bye advancement.':`${m.games} match(es).`}</p>{m.red&&m.blue&&<Btn size="sm" onClick={()=>navigate(strategyLink({sku,match:{red:m.red.teams,blue:m.blue.teams}}))}>Compare matchup in Strategy Lab</Btn>}</details>)}</section>)}</div>
       {own&&<p>Model path: quarterfinal {pct(own.advancement.quarterfinal,1)}, semifinal {pct(own.advancement.semifinal,1)}, finalist {pct(own.advancement.finalist,1)}, champion {pct(own.advancement.champion,1)}; expected elimination matches {fmt(own.advancement.matches)}.</p>}
     </Card>}
+    <CheckpointEvaluation checkpoints={checkpoints.data?.records||[]} sku={sku}/>
     <Card title="Evidence and confidence"><p className="small dim">{scenario?.evidence||'Awaiting a supported event snapshot.'}</p><p className="tiny dim">Model {scenario?.modelVersion||'dominion-opr-latent-1'} · rules {snap?.rules?.version||'unavailable'} · ranking column basis {snap?.rankingBasis||'unreconciled'} · {scenario?.trials?.toLocaleString()||0} trials · {scenario?.elapsedMs??'—'} ms. Autonomous result priors are uniform; AWP priors use pooled official ranking aggregates. Individual robot mechanisms and tactical compatibility are not inferred from scores. No historical accuracy claim is made.</p>{snap?.rules&&<a className="link" href={snap.rules.source} target="_blank" rel="noreferrer">Reviewed official tournament rules ↗</a>}</Card>
   </div>
+}
+
+function OfficialEliminations({official,sku,team}) {
+  return <Card title="Official elimination schedule" subtitle="Published alliance compositions and results · seeds unavailable">
+    <Note>{official.coverage}</Note>
+    <p className="small dim">Observed alliance pairings: {official.alliances.map(a=>a.teams.join(' + ')).join('; ')}. Selection order and captain identity remain unknown.</p>
+    {official.warnings.map(w=><Note key={w} tone="warn">{w}</Note>)}
+    <div className="dominion-bracket">{official.rounds.map(round=><section key={round.round}><h4>{round.label}</h4>{round.matches.map(m=><details key={m.key}><summary>{m.red.join(' + ')||'unpublished'} vs {m.blue.join(' + ')||'unpublished'} · {m.completed?`${m.redScore}–${m.blueScore}`:'scheduled'}</summary><p className="small">Series {m.instance??'unknown'}, match {m.matchnum??'unknown'} · {m.scheduled?new Date(m.scheduled).toLocaleString():'Time unpublished'} · {m.field||'Field unpublished'}</p><p className="small">{m.result?`Official match result: ${m.result==='tie'?'tie':`${m.result} wins`}.`:'No completed result imported.'}</p><div className="row wrap">{m.compositionKnown&&<Btn size="sm" onClick={()=>navigate(strategyLink({sku,match:m,side:m.blue.includes(team)?'blue':'red'}))}>Prepare published matchup</Btn>}{[...m.red,...m.blue].includes(team)&&<Btn size="sm" onClick={()=>navigate(`match-day?event=${encodeURIComponent(sku)}&view=brief&m=${encodeURIComponent(m.key)}`)}>Alliance briefing</Btn>}</div></details>)}</section>)}</div>
+  </Card>
 }
