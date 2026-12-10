@@ -4,7 +4,10 @@ const text = (v, max = 300) => String(v || '').trim().slice(0,max)
 const sources = ['user-confirmed', 'direct-scouting', 'reviewed-replay']
 export function identifyAlliance(matches, team, key = null) {
   const mine = matches.filter(m => [...m.red,...m.blue].includes(team))
-  const match = key ? mine.find(m => m.key === key) : [...mine].filter(m => !m.completed && !m.scored).sort((a,b) => a.round-b.round || a.matchnum-b.matchnum)[0] || mine.at(-1)
+  const stage = {2:0,6:1,3:2,4:3,5:4,15:4}
+  const order = (a,b) => { const x=Date.parse(a.scheduled||''),y=Date.parse(b.scheduled||''); return (Number.isFinite(x)&&Number.isFinite(y)?x-y:0) || (stage[a.round]??9)-(stage[b.round]??9) || a.matchnum-b.matchnum }
+  const ordered=[...mine].sort(order)
+  const match = key ? mine.find(m => m.key === key) : ordered.filter(m => !m.completed && !m.scored)[0] || ordered.at(-1)
   if (!match) return null
   const side = match.red.includes(team) ? 'red' : 'blue'
   return { match, side, alliance: match[side], partners: match[side].filter(t => t !== team), opponents: match[side === 'red' ? 'blue' : 'red'] }
@@ -16,17 +19,17 @@ export function validateCapability(input, now = Date.now()) {
   const actions = input.actions.map(a => {
     if (typeof a.id !== 'string' || !text(a.id,80) || ids.has(text(a.id,80)) || !text(a.label,80) || a.confirmed !== true) throw new Error('Only distinct explicitly confirmed actions can be assigned')
     ids.add(text(a.id,80))
-    return { id: text(a.id,80), label: text(a.label,80), confirmed: true, role: text(a.role,80), zone: text(a.zone,80), backup: a.backup === true }
+    return { id: text(a.id,80), label: text(a.label,80), confirmed: true, role: text(a.role,80), zone: text(a.zone,80).toLowerCase(), backup: a.backup === true }
   })
   const auto = input.auto || {}
   if (!Array.isArray(auto.occupancy || []) || (auto.occupancy || []).length > 64) throw new Error('Invalid autonomous occupancy')
   const occupancy = (auto.occupancy || []).map(o => {
     if (!text(o.zone,80) || !Number.isFinite(o.from) || !Number.isFinite(o.to) || o.from < 0 || o.to <= o.from || o.to > 120) throw new Error('Autonomous occupancy needs a zone and valid time interval')
-    return { zone: text(o.zone,80), resource: text(o.resource,80), from: o.from, to: o.to }
+    return { zone: text(o.zone,80).toLowerCase(), resource: text(o.resource,80).toLowerCase(), from: o.from, to: o.to }
   })
   if (auto.confirmed !== true && (occupancy.length || auto.start)) throw new Error('Confirm autonomous evidence before recording a path or start')
   return { team: input.team, revision: text(input.revision,80), source: input.source, at: input.at, reference: text(input.reference,300), actions,
-    auto: { confirmed: auto.confirmed === true, routine: text(auto.routine,80), start: text(auto.start,80), occupancy }, limitations: text(input.limitations,500) }
+    auto: { confirmed: auto.confirmed === true, routine: text(auto.routine,80), start: text(auto.start,80).toLowerCase(), occupancy }, limitations: text(input.limitations,500) }
 }
 export function assessAlliance(context, capabilities = [], assignments = []) {
   if (!context || context.alliance.length !== 2) throw new Error('A two-robot alliance is required for coordination analysis')

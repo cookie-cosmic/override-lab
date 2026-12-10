@@ -127,7 +127,7 @@ Rollback with a normal reviewed revert of the Dominion commits and the same exis
 
 - `npm ci`: completed with the locked dependency versions.
 - `npm run build`: passed. Main application chunk approximately 479.7 KB; Dominion views and workers are separate chunks.
-- `node --test scripts/strategy-test.js scripts/infinity-test.js scripts/scouting-isolation-test.js scripts/rules-intelligence-test.js scripts/replay-test.js scripts/recordings-test.js scripts/replay-evidence-test.js scripts/dominion-test.js`: 88 passed, 0 failed.
+- `node --test scripts/strategy-test.js scripts/infinity-test.js scripts/scouting-isolation-test.js scripts/rules-intelligence-test.js scripts/replay-test.js scripts/recordings-test.js scripts/replay-evidence-test.js scripts/dominion-test.js`: 89 passed, 0 failed.
 - `node scripts/dominion-http-test.js`: 16 integration/security checks passed against an isolated synthetic database.
 - `npm run test:security`: 48/48 existing access/owner/MFA/workspace checks passed against throwaway data.
 - `node scripts/event-workspace-test.js`: existing event intelligence, schedule, public authorization, rankings/skills checks passed.

@@ -192,3 +192,14 @@ test('conservative ranking-point bounds contain every enumerated outcome and mak
  const completed={...c,matches:c.matches.map(m=>({...m,completed:true})),officialOrder:[...teams]}
  assert.equal(rankingPointBounds(completed).bestSeedLowerBound,1)
 })
+
+
+test('next alliance match uses actual elimination chronology instead of numeric round codes',()=>{
+ const fixtures=[{...matches[8],key:'quarter',round:3,scheduled:null},{...matches[8],key:'round16',round:6,scheduled:null},{...matches[8],key:'final',round:5,scheduled:null}]
+ assert.equal(identifyAlliance(fixtures,'1A').match.key,'round16')
+ assert.equal(identifyAlliance(fixtures.map(m=>({...m,completed:true})),'1A').match.key,'final')
+ const a=validateCapability(capability('1A',{auto:{confirmed:true,start:'LEFT',occupancy:[{zone:'NORTH',from:0,to:5,resource:'LOADER'}]}}))
+ const b=validateCapability(capability('2B',{auto:{confirmed:true,start:'left',occupancy:[{zone:'north',from:0,to:5,resource:'loader'}]}}))
+ assert.ok(assessAlliance(context,[a,b]).conflicts.some(c=>c.type==='start'))
+ assert.ok(assessAlliance(context,[a,b]).conflicts.some(c=>c.type==='resource'))
+})
