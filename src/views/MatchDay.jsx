@@ -1,6 +1,5 @@
 import React from 'react'
 import AutoScouting from './AutoScouting.jsx'
-import MatchAnalysis from './MatchAnalysis.jsx'
 import { RefreshEvent } from './event-data.jsx'
 import { endpoints, useApi } from '../api.js'
 import { Badge, Btn, Empty, Note } from '../components/ui.jsx'
@@ -21,7 +20,6 @@ import { strategyLink } from '../strategy/links.js'
 const VIEWS = [
   { id: 'overview', label: 'Overview' },
   { id: 'teams', label: 'Teams & scouting', feature: 'scouting' },
-  { id: 'analysis', label: 'Match analysis', feature: 'scouting' },
   { id: 'matches', label: 'Matches' },
   { id: 'rankings', label: 'Rankings' },
   { id: 'skills', label: 'Skills' },
@@ -140,7 +138,6 @@ export default function MatchDay({ query, sku, activeTeam, go, eventName }) {
 
               <div className="content-body">
                 {view === 'teams' && <Gate feature="scouting"><AutoScouting sku={sku} team={activeTeam} /></Gate>}
-                {view === 'analysis' && <MatchAnalysis sku={sku} team={activeTeam} />}
                 {view === 'overview' && <Overview sku={sku} navigate={go} />}
                 {view === 'matches' && <Matches sku={sku} navigate={go} matchKey={matchKey} />}
                 {view === 'rankings' && <EventTable sku={sku} mode="rankings" navigate={go} />}
