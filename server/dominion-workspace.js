@@ -13,7 +13,7 @@ export const DOMINION_PERMISSIONS = { 'dominion-scenarios':'simulation', 'domini
 const checked = fn => { try { return fn() } catch (e) { throw Object.assign(e, {status:400}) } }
 const parse = row => row ? {...JSON.parse(row.data),id:row.id,eventSku:row.event_sku,createdAt:row.created_at,updatedAt:row.updated_at} : null
 const owned = (team,id,collection) => parse(get('SELECT * FROM ws_records WHERE id=? AND team_number=? AND collection=? AND deleted_at IS NULL',id,team,collection))
-const records = (team,collection,event,season) => all('SELECT * FROM ws_records WHERE team_number=? AND collection=? AND deleted_at IS NULL ORDER BY created_at',team,collection).map(parse).filter(r=>(!event || r.eventSku===event) && (!season || r.seasonId===season))
+const records = (team,collection,event,season) => all(`SELECT * FROM ws_records WHERE team_number=? AND collection=? AND deleted_at IS NULL${event?' AND event_sku=?':''} ORDER BY created_at`,team,collection,...(event?[event]:[])).map(parse).filter(r=>!season || r.seasonId===season)
 export async function handleDominionWorkspace(req,res,seg,q,method,access,team) {
   const collection=seg[0], permission=DOMINION_PERMISSIONS[collection]
   if(!permission)return false
@@ -21,8 +21,9 @@ export async function handleDominionWorkspace(req,res,seg,q,method,access,team) 
   if(!hasFeature(access,permission)){sendJson(res,403,{error:'This workspace feature is not enabled',code:'feature_locked',feature:permission});return true}
   const event=q.get('event'),season=q.get('season')
   if(seg.length===1 && method==='GET'){
-    let out=records(team,collection,event,season)
-    if(collection==='dominion-checkpoints') out=q.get('checkpoint') ? out.filter(r=>r.id===q.get('checkpoint')) : out.map(({id,eventSku,createdAt,recordedAt,seasonId,stateHash})=>({id,eventSku,createdAt,recordedAt,seasonId,stateHash}))
+    const checkpointId=collection==='dominion-checkpoints' && q.get('checkpoint')
+    let out=checkpointId ? [owned(team,checkpointId,collection)].filter(r=>r && (!event || r.eventSku===event) && (!season || r.seasonId===season)) : records(team,collection,event,season)
+    if(collection==='dominion-checkpoints' && !checkpointId) out=out.map(({id,eventSku,createdAt,recordedAt,seasonId,stateHash})=>({id,eventSku,createdAt,recordedAt,seasonId,stateHash}))
     sendJson(res,200,{records:out});return true
   }
   if(seg[1] && seg[2]==='restore' && method==='POST'){sendJson(res,200,restore(team,collection,seg[1]));return true}
