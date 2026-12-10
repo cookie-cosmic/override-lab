@@ -13,7 +13,6 @@ const TOOLS = [
   { label: 'Alliance Strategy', to: 'alliance', icon: 'users', hint: 'Partner fit and 2v2 predictions' },
   { label: 'Field Simulator', to: 'field', icon: 'grid', hint: 'Score an Override end state' },
   { label: 'Practice log', to: 'simulation?tab=practice', icon: 'clipboard', hint: 'Record robot tests and compare builds' },
-  { label: 'Match Analysis', to: 'match-analysis', icon: 'clipboard', hint: 'Results and next round improvements' },
   { label: 'Kiosk mode', to: 'kiosk', icon: 'panel', hint: 'Qualification queue and match countdown' },
   { label: 'Rules & Q&A', to: 'rules', icon: 'book', hint: 'Rulebook and official Q&A' },
   { label: 'Settings', to: 'settings', icon: 'settings', hint: 'Appearance, teams and backups' }

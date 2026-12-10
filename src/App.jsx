@@ -36,7 +36,6 @@ const NAV = [
   { id: 'match-day', label: 'Match Day', icon: 'zap' },
   { id: 'intelligence', label: 'Intelligence', icon: 'clipboard' },
   { id: 'simulation', label: 'Simulation', icon: 'grid' },
-  { id: 'match-analysis', label: 'Match Analysis', icon: 'clipboard' },
   { id: 'events', label: 'Events', icon: 'calendar' },
   { id: 'kiosk', label: 'Kiosk', icon: 'panel' },
   { id: 'rules', label: 'Rules', icon: 'book' }
