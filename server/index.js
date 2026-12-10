@@ -92,7 +92,8 @@ const MIME = {
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
-  '.map': 'application/json; charset=utf-8'
+  '.map': 'application/json; charset=utf-8',
+  '.pdf': 'application/pdf'
 }
 
 // Nothing is pre-loaded. Unsaved events from a previous run are removed on boot, so a
@@ -110,9 +111,11 @@ function serveStatic(req, res, pathname) {
     res.end('Client bundle not built. Run `npm run build` (or `npm run preview`), then reload.')
     return
   }
-  const rel = pathname === '/' ? 'index.html' : decodeURIComponent(pathname).replace(/^\/+/, '')
+  let rel
+  try { rel = pathname === '/' ? 'index.html' : decodeURIComponent(pathname).replace(/^\/+/, '') }
+  catch { res.writeHead(400, { 'content-type': 'text/plain' }); res.end('bad request'); return }
   const target = path.resolve(DIST, rel)
-  if (!target.startsWith(DIST)) {
+  if (target !== DIST && !target.startsWith(DIST + path.sep)) {
     res.writeHead(403, { 'content-type': 'text/plain' })
     res.end('forbidden')
     return
@@ -149,6 +152,7 @@ function harden(res) {
       "font-src 'self' data: https://fonts.gstatic.com",
       "img-src 'self' data: https:",
       "frame-src https://www.youtube.com https://www.youtube-nocookie.com",
+      "media-src 'self' blob:",
       "connect-src 'self' https: ws: wss:",
       "object-src 'none'",
       "base-uri 'self'",

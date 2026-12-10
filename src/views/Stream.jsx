@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { jdel, jpost, endpoints, useApi, clock, dateTime } from '../api.js'
 import { Card, Badge, Table, Loading, ErrorBox, Note, Empty, Btn, Field } from '../components/ui.jsx'
+import RecordingFinder from '../components/RecordingFinder.jsx'
 
 const enc = encodeURIComponent
 const seekOf = (s) => Math.max(0, Math.round(Number(s) || 0))
@@ -15,7 +16,7 @@ export default function Stream({ sku, matchKey, navigate }) {
   const matchesApi = useApi(sku ? endpoints.matches(sku) : null)
 
   const [sel, setSel] = useState(matchKey || null)
-  const [form, setForm] = useState({ url: '', label: '', field: '', stream_start: '' })
+  const [form, setForm] = useState({ url: '', label: '', field: '', stream_start: '', duration_s: '' })
   const [offsets, setOffsets] = useState({})
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState(null)
@@ -55,9 +56,10 @@ export default function Stream({ sku, matchKey, navigate }) {
         url: form.url.trim(),
         label: form.label.trim() || null,
         field: form.field.trim() || null,
+        duration_s: form.duration_s === '' ? null : Number(form.duration_s),
         stream_start: form.stream_start ? new Date(form.stream_start).toISOString() : null
       })
-      setForm({ url: '', label: '', field: '', stream_start: '' })
+      setForm({ url: '', label: '', field: '', stream_start: '', duration_s: '' })
       setNote('Stream added. Align its matches to compute a seek time for every match.')
       videosApi.reload()
       matchesApi.reload()
@@ -90,7 +92,7 @@ export default function Stream({ sku, matchKey, navigate }) {
       setNote(
         out.reason
           ? `Nothing aligned: ${out.reason}.`
-          : `${out.aligned} match${out.aligned === 1 ? '' : 'es'} aligned across ${out.videos} stream${out.videos === 1 ? '' : 's'}.`
+          : `${out.aligned} approximate match timestamps across ${out.videos} streams; ${out.skipped || 0} skipped due to missing or ambiguous timing/field data.`
       )
       matchesApi.reload()
     } catch (e) {
@@ -103,6 +105,7 @@ export default function Stream({ sku, matchKey, navigate }) {
 
   return (
     <div>
+      <RecordingFinder key={sku} sku={sku} matchKey={matchKey} navigate={navigate} revision={matchesApi.data} />
       <Card
         title="Streams"
         subtitle={`${videos.length} registered · ${aligned.length} of ${rows.length} matches aligned`}
@@ -135,14 +138,14 @@ export default function Stream({ sku, matchKey, navigate }) {
               onChange={(e) => setForm({ ...form, stream_start: e.target.value })}
             />
           </Field>
+          <Field label="Known video duration (seconds, optional)" hint="bounds schedule estimates for multi-day streams"><input type="number" min="1" max="604800" value={form.duration_s} onChange={e => setForm({ ...form, duration_s: e.target.value })} /></Field>
         </div>
         <div className="row">
           <Btn variant="primary" onClick={addStream} disabled={busy}>
             Add stream
           </Btn>
           <span className="tiny dim">
-            Seek time is <span className="mono">match start − stream start</span>. Breaks are where that drifts, so confidence drops
-            with long gaps between matches.
+            Estimated seek time is <span className="mono">scheduled start − stream start</span>. Check footage and correct drift after breaks.
           </span>
         </div>
 
@@ -199,9 +202,8 @@ export default function Stream({ sku, matchKey, navigate }) {
           {!rows.length ? (
             <Empty>No scheduled matches in this archive yet.</Empty>
           ) : (
-            <Table head={['Match', 'Scheduled', { label: 'Seek', cls: 'num' }, 'Confidence', { label: '', cls: 'num' }]} maxHeight="62vh">
+            <Table head={['Match', 'Scheduled', { label: 'Seek', cls: 'num' }, 'Timestamp', { label: '', cls: 'num' }]} maxHeight="62vh">
               {rows.map((m) => {
-                const conf = m.media?.confidence
                 return (
                   <tr
                     key={m.key}
@@ -218,10 +220,10 @@ export default function Stream({ sku, matchKey, navigate }) {
                     <td className="small dim nowrap">{dateTime(m.scheduled)}</td>
                     <td className="num mono">{m.media ? clock(m.media.seek_s) : '—'}</td>
                     <td>
-                      {conf == null ? (
+                      {!m.media ? (
                         <span className="tiny dim">not aligned</span>
                       ) : (
-                        <Badge tone={conf >= 0.8 ? 'green' : conf >= 0.6 ? 'amber' : 'red'}>{Math.round(conf * 100)}%</Badge>
+                        <Badge tone="warn">approximate</Badge>
                       )}
                     </td>
                     <td className="num">
@@ -271,13 +273,12 @@ export default function Stream({ sku, matchKey, navigate }) {
                   />
                 </div>
                 <div className="tiny dim" style={{ marginTop: 8 }}>
-                  seek {clock(media?.seek_s)} · offset {media?.offset_s ?? 0}s · confidence{' '}
-                  {Math.round((media?.confidence || 0) * 100)}% · {media?.source}
+                  approximate seek {clock(media?.seek_s)} · offset {media?.offset_s ?? 0}s · {media?.source}
                 </div>
-                {media?.confidence != null && media.confidence < 0.6 && (
+                {media && (
                   <div style={{ marginTop: 8 }}>
                     <Note tone="warn">
-                      Low confidence: this match sits after a break. Check the first frame, then correct the offset for that stream
+                      The schedule does not certify the actual first frame. Check the footage, then correct the offset for that stream
                       above and align again.
                     </Note>
                   </div>
@@ -292,15 +293,15 @@ export default function Stream({ sku, matchKey, navigate }) {
             )}
           </Card>
 
-          <Card title="How alignment works" subtitle="and why it is a confidence, not a fact">
+          <Card title="How alignment works" subtitle="schedule estimates require footage review">
             <div className="small muted">
               <p>
                 Each match start comes from the RobotEvents schedule; the stream start is the first frame of the video. The offset is
                 your correction when the two disagree.
               </p>
               <p>
-                Gaps under 10 minutes score 88%, up to 25 minutes 70%, and anything longer 45% — a break is exactly where a naive
-                offset drifts. Every value is editable, and the match view shows the same confidence next to the score tagger.
+                Alignment skips ambiguous streams and mismatched fields. Breaks can shift the actual match start; offsets help
+                navigate footage but do not establish a verified timestamp. No calibrated confidence percentage is available.
               </p>
             </div>
           </Card>

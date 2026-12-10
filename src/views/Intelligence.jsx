@@ -8,6 +8,7 @@ import Alliance from './Alliance.jsx'
 import CounterPage from './CounterPage.jsx'
 import MetaPage from './MetaPage.jsx'
 import { Gate } from './AccessPanel.jsx'
+import SeasonRankings from './SeasonRankings.jsx'
 
 const TABS = [
   { id: 'teams', label: 'Automatic scouting', feature: 'scouting' },
@@ -75,9 +76,12 @@ export default function Intelligence({ query, sku, activeTeam }) {
       )}
 
       {tab === 'analytics' && (
+        <>
+        <SeasonRankings />
         <Gate feature="metaModel" title="Meta & Model">
           {sku ? <MetaPage sku={sku} navigate={navigate} /> : <Empty>Choose a tournament to run the meta and model analysis.</Empty>}
         </Gate>
+        </>
       )}
     </div>
   )

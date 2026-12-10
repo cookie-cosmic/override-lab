@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useTeam } from '../team/TeamContext.jsx'
 import { useLookupHistory } from '../team/data.js'
 import { useTeamStore } from '../team/TeamContext.jsx'
@@ -104,7 +104,7 @@ function TeamInput({ label, value, onChange, onLookup, profile, loading, error }
       <label>
         <span className="tiny dim">{label}</span>
         <div className="row" style={{ gap: 6 }}>
-          <input value={value} onChange={(e) => onChange(e.target.value.toUpperCase())} placeholder="team number" maxLength={8} />
+          <input aria-label={label} value={value} onChange={(e) => onChange(e.target.value.toUpperCase().replace(/\s+/g,''))} onBlur={() => { if (value) onLookup(value) }} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); onLookup(value) } }} placeholder="team number" maxLength={8} />
           <Btn size="sm" onClick={() => onLookup(value)} disabled={!value || loading}>
             {loading ? '…' : 'Load'}
           </Btn>
@@ -130,6 +130,10 @@ export default function Alliance({ sku }) {
   const [name, setName] = useState('')
   const [result, setResult] = useState(null)
   const [runError, setRunError] = useState(null)
+  const [running, setRunning] = useState(false)
+  const runVersion = useRef(0)
+  useEffect(() => { runVersion.current++; setResult(null); setRunError(null); setRunning(false) }, [active?.number, partner, opp1, opp2])
+  useEffect(() => () => { runVersion.current++ }, [])
   const [tab, setTab] = useState('fit')
   const { value: board, save: saveBoard } = useTeamStore('selection-board', { items: [] })
   const [candidate, setCandidate] = useState('')
@@ -149,18 +153,25 @@ export default function Alliance({ sku }) {
   const rows = useMemo(() => (a && b ? components(a, b) : []), [a, b])
   const fit = useMemo(() => scoreFrom(rows), [rows])
 
-  const run = () => {
+  const run = async () => {
     setRunError(null)
-    if (!a || !b || !c) {
-      setRunError('Load the active team, a partner and at least one opponent before simulating.')
+    const numbers = [active?.number, partner, opp1, opp2].filter(Boolean)
+    if (!active?.number || !partner || !opp1) {
+      setRunError('Enter a partner and at least one opponent before simulating.')
       return
     }
-    if (!a.avgScore || !b.avgScore || !c.avgScore) {
+    if (new Set(numbers).size !== numbers.length) { setRunError('Each position needs a different team.'); return }
+    const id = ++runVersion.current
+    setRunning(true)
+    const inputs = await Promise.all(numbers.map(n => records[n] || load(n)))
+    if (id !== runVersion.current) return
+    setRunning(false)
+    if (inputs.some(p => p?.avgScore == null || !p?.matches)) {
       setRunError('A team without scored matches has no distribution to draw from, so no estimate is produced.')
       return
     }
-    const red = [a, b]
-    const blue = d?.avgScore ? [c, d] : [c]
+    const red = inputs.slice(0,2)
+    const blue = inputs.slice(2)
     const out = simulate(red, blue)
     setResult({ out, red, blue, createdAt: new Date().toISOString() })
   }
@@ -231,7 +242,7 @@ export default function Alliance({ sku }) {
       {tab === 'predict' && (
         <Card title="2v2 match prediction" subtitle="red alliance versus blue alliance, from recorded scores">
           <div className="row" style={{ marginBottom: 8 }}>
-            <Btn variant="primary" onClick={run} disabled={!partner}>Run 2v2 estimate</Btn>
+            <Btn variant="primary" onClick={run} disabled={!partner || !opp1 || running} aria-busy={running}>{running ? 'Loading team records…' : 'Run 2v2 estimate'}</Btn>
             <span className="tiny dim">20,000 draws · normal approximation · see Model &amp; method</span>
           </div>
           <p className="tiny dim">

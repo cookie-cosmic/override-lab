@@ -16,6 +16,8 @@ WORKDIR /app
 # Runtime has no third-party dependencies: the server only imports Node built-ins.
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/server ./server
+COPY --from=build /app/shared ./shared
+COPY --from=build /app/src/strategy ./src/strategy
 COPY --from=build /app/package.json ./package.json
 # Editable counter-rule base: without it the counter engine loads zero rules and every
 # prescription degrades silently, so it ships with the image.

@@ -168,6 +168,7 @@ function SecretReveal({ value, label, notice }) {
 export default function Owner() {
   const { isOwner, access, logout } = useAccess()
   const [tab, setTab] = useState('chapters')
+  const [reviewLegacy, setReviewLegacy] = useState(false)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
   const [reveal, setReveal] = useState(null)
@@ -179,9 +180,12 @@ export default function Owner() {
   const sessions = useApi(isOwner ? '/api/access/sessions' : null)
   const audit = useApi(isOwner ? '/api/access/audit?limit=200' : null)
   const season = useApi(isOwner ? '/api/access/season' : null)
+  const system = useApi(isOwner ? '/api/system/health' : null)
+  const legacyScouting = useApi(isOwner && reviewLegacy ? '/api/system/legacy-scouting' : null)
+  const rulesSources = useApi(isOwner ? '/api/system/rules' : null)
 
   const [chapterName, setChapterName] = useState('')
-  const [chapterSeason, setChapterSeason] = useState('2026–2027 Override')
+  const [chapterSeason, setChapterSeason] = useState('')
   const [chapterExpiry, setChapterExpiry] = useState('')
   const [chapterCode, setChapterCode] = useState('')
   // Credentials the owner types instead of accepting a generated one, keyed by chapter or team.
@@ -683,6 +687,7 @@ export default function Owner() {
       )}
 
       {tab === 'season' && (
+        <>
         <Card title="Season configuration" subtitle="authorization window for chapters and teams">
           <div className="kv">
             <span className="k">Season</span><span className="v">{season.data?.season?.name || access.season?.name || '—'}</span>
@@ -691,14 +696,26 @@ export default function Owner() {
             <span className="k">Source</span><span className="v">{season.data?.season?.source || '—'}</span>
           </div>
           <Note tone="warn">
-            The window comes from the season calendar or the <code>SEASON_ENDS_AT</code> environment variable. When it
-            passes, chapter and team sessions stop being accepted; public statistics remain, private records are kept
-            and the owner keeps access. No date is hardcoded here.
+            Only an explicit <code>SEASON_ENDS_AT</code> deadline or a chapter&apos;s own expiry controls access.
+            Upstream season registration dates do not silently disable team workspaces. Existing chapter expiries,
+            approval requirements and access codes are preserved.
           </Note>
           <p className="small dim">
             Owner sessions are not limited by season expiry, though they still expire and renew on a normal schedule.
           </p>
         </Card>
+        <Card title="System health" subtitle="Owner-only Project Infinity diagnostics">
+          {system.error && <Note tone="warn">{system.error}</Note>}
+          <div className="stat-grid"><Stat label="Discovered seasons" value={system.data?.registryCount ?? '—'} /><Stat label="Latest announced" value={system.data?.seasons?.latestAnnounced?.name || 'Unknown'} /><Stat label="Database" value={system.data?.database?.healthy ? 'Healthy' : 'Unknown'} /><Stat label="Scheduled sync" value={system.data?.schedulerConfigured ? 'Token configured' : 'Setup required'} /></div>
+          <p className="tiny dim">Provider requests: {system.data?.provider?.requests ?? '—'} · cache hits: {system.data?.provider?.cacheHits ?? '—'} · last success: {system.data?.provider?.lastSuccess || 'Not recorded'} · calibration: {system.data?.calibration || 'Unknown'}</p>
+          <Btn onClick={async () => { try { await jpost('/api/system/jobs/run', {}); system.reload() } catch (e) { setError(e.message); system.reload() } }}>Synchronize season registry</Btn>
+          <details><summary>Official rules source review</summary><Note>Source review does not certify or activate a scoring engine. New mechanics and effective dates still require game-definition validation.</Note><p className="tiny dim">Last source sync: {rulesSources.data?.lastSync?.status || 'not run'} · {rulesSources.data?.lastSync?.code || ''}</p><Btn onClick={async () => { try { await jpost('/api/system/rules/discover', {}); rulesSources.reload(); system.reload() } catch (e) { setError(e.message); rulesSources.reload(); system.reload() } }}>Discover official manual metadata</Btn>{rulesSources.error && <Note tone="warn">{rulesSources.error}</Note>}{(rulesSources.data?.sources || []).map(source => <article className="confirm-card" key={source.id}><strong>{source.data.gameSlug} · manual {source.data.version}</strong><p className="tiny dim">Released {source.data.releaseDate || 'unverified'} · effective {source.data.effectiveDate || 'unverified'} · {source.data.status}</p><a href={source.source_url} target="_blank" rel="noreferrer">Official source document</a><p className="tiny mono" style={{ overflowWrap: 'anywhere' }}>SHA-256: {source.document_hash}</p><div className="row" style={{ gap: 8 }}><Btn size="sm" onClick={async () => { try { await jpost(`/api/system/rules/${source.id}/review`, { decision: 'source-reviewed' }); rulesSources.reload() } catch (e) { setError(e.message) } }}>Mark metadata reviewed</Btn><Btn size="sm" onClick={async () => { try { await jpost(`/api/system/rules/${source.id}/review`, { decision: 'rejected' }); rulesSources.reload() } catch (e) { setError(e.message) } }}>Reject source candidate</Btn></div></article>)}</details>
+          {system.data?.discoveryPaused?.seasons && <Note tone="warn">Automatic season requests are paused after a missing or rejected server credential. Correcting the server credential resumes discovery without editing season records.</Note>}
+          {system.data?.discoveryPaused?.rules && <Note tone="warn">Automatic rules requests are paused after an access denial. Review source access before deliberately retrying discovery.</Note>}
+          {(system.data?.jobs || []).map(job => <p className="tiny" key={job.id}>{job.kind} · {job.status} · {job.attempts} attempts · {job.error_code || 'no recorded error'}</p>)}
+          <details onToggle={e => setReviewLegacy(e.currentTarget.open)}><summary>Review unowned legacy scouting (owner only)</summary><p className="tiny dim">These records are preserved but excluded from public and team analytics because their original workspace owner cannot be established.</p>{legacyScouting.error && <Note tone="warn">{legacyScouting.error}</Note>}{(legacyScouting.data?.records || []).map((row, i) => <details key={`${row.sku}:${row.team}:${i}`}><summary>{row.sku} · {row.team}</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{row.data}</pre></details>)}</details>
+        </Card>
+        </>
       )}
     </div>
   )

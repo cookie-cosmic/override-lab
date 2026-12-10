@@ -10,6 +10,5 @@ import { useAccess } from '../access/AccessContext.jsx'
  */
 export default function Home() {
   const { isTeam, isOwner } = useAccess()
-  if (!isTeam && !isOwner) return <PublicHome />
-  return <Dashboard />
+  return <><p className="tiny dim"><a href="/guides/override-lab-team-guide.pdf" target="_blank" rel="noreferrer">Team field guide (PDF)</a> · Data collection, match review, 2D planning, video coverage and kiosk setup.</p>{!isTeam && !isOwner ? <PublicHome /> : <Dashboard />}</>
 }

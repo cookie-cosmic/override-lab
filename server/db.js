@@ -71,6 +71,11 @@ CREATE TABLE IF NOT EXISTS scouting (
   sku TEXT, team TEXT, data TEXT, updated_at TEXT,
   PRIMARY KEY (sku, team)
 );
+CREATE TABLE IF NOT EXISTS workspace_scouting (
+  owner_team TEXT NOT NULL, sku TEXT NOT NULL, opponent_team TEXT NOT NULL,
+  data TEXT NOT NULL, updated_at TEXT NOT NULL,
+  PRIMARY KEY(owner_team,sku,opponent_team)
+);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 -- A team's season, read from the tournaments it already played. Cached, never merged into an
 -- event: a future event has a roster and this history, and nothing else.
@@ -273,7 +278,7 @@ export function upsertEventBundle(bundle, { replace = true } = {}) {
       ev.end_date || ev.end || null,
       [ev.loc_venue, ev.loc_city, ev.loc_region, ev.loc_country].filter(Boolean).join(', ') || null,
       JSON.stringify(bundle.divisions || []),
-      JSON.stringify(ev),
+      JSON.stringify({ ...ev, _provenance: bundle.source || ev._provenance || null }),
       new Date().toISOString()
     )
 
@@ -507,6 +512,14 @@ export function listScouting(sku) {
     data: safeJson(r.data) || {},
     updated_at: r.updated_at
   }))
+}
+export function listWorkspaceScouting(ownerTeam, sku) {
+  if (!ownerTeam) return []
+  return all('SELECT opponent_team AS team,data,updated_at FROM workspace_scouting WHERE owner_team=? AND sku=?', ownerTeam, sku).map(row => ({ ...row, data: safeJson(row.data) || {} }))
+}
+export function setWorkspaceScouting(ownerTeam, sku, opponentTeam, data) {
+  if (!ownerTeam) throw Object.assign(new Error('Authorized workspace required'), { status: 403 })
+  run('INSERT INTO workspace_scouting VALUES(?,?,?,?,?) ON CONFLICT(owner_team,sku,opponent_team) DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at', ownerTeam, sku, opponentTeam, JSON.stringify(data || {}), new Date().toISOString())
 }
 export function setScouting(sku, team, data) {
   run(

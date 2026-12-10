@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { endpoints, setOwnerWorkspaceTeam, useApi } from './api.js'
 import Landing from './views/Landing.jsx'
 import Home from './views/Home.jsx'
@@ -7,13 +7,14 @@ import Intelligence from './views/Intelligence.jsx'
 import Simulation from './views/Simulation.jsx'
 import MatchAnalysis from './views/MatchAnalysis.jsx'
 import Kiosk from './views/Kiosk.jsx'
+import { Gate } from './views/AccessPanel.jsx'
 import Rules from './views/Rules.jsx'
 import Settings from './views/Settings.jsx'
 import DataPage from './views/DataPage.jsx'
 import Chapter from './views/Chapter.jsx'
 import Owner, { OwnerViewTeam } from './views/Owner.jsx'
 import PublicTeam from './views/PublicTeam.jsx'
-import { PublicHeader, PublicFooter, PublicHome, PublicTeams, PublicCompetitions } from './views/PublicSite.jsx'
+import { PublicHeader, PublicFooter, PublicTeams, PublicCompetitions } from './views/PublicSite.jsx'
 import { ChapterLogin, TeamLogin, ChapterAdmin } from './views/AccessPages.jsx'
 import { Btn, Empty } from './components/ui.jsx'
 import Icon from './components/Icons.jsx'
@@ -25,6 +26,9 @@ import { AccessProvider, useAccess } from './access/AccessContext.jsx'
 import { navigate, parseHash } from './router.js'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import { THEMES, useTheme } from './theme.js'
+import SeasonPicker from './components/SeasonPicker.jsx'
+import { getSelectedSeason, setAutomaticSeason } from './season/context.js'
+const Testing = lazy(() => import('./views/Testing.jsx'))
 
 // Six primary destinations plus Settings. Everything else is a tab inside one of them.
 const NAV = [
@@ -32,7 +36,6 @@ const NAV = [
   { id: 'match-day', label: 'Match Day', icon: 'zap' },
   { id: 'intelligence', label: 'Intelligence', icon: 'clipboard' },
   { id: 'simulation', label: 'Simulation', icon: 'grid' },
-  { id: 'match-analysis', label: 'Match Analysis', icon: 'clipboard' },
   { id: 'events', label: 'Events', icon: 'calendar' },
   { id: 'kiosk', label: 'Kiosk', icon: 'panel' },
   { id: 'rules', label: 'Rules', icon: 'book' }
@@ -46,7 +49,7 @@ const TITLES = {
   'match-day': 'Match Day',
   intelligence: 'Intelligence',
   simulation: 'Simulation',
-  development: 'Match Analysis',
+  development: 'Practice log',
   'match-analysis': 'Match Analysis',
   events: 'Events',
   kiosk: 'Kiosk',
@@ -67,7 +70,8 @@ const readStoredEvent = () => {
   try {
     return {
       sku: localStorage.getItem('override-lab:event') || null,
-      name: localStorage.getItem('override-lab:event-name') || null
+      name: localStorage.getItem('override-lab:event-name') || null,
+      season: localStorage.getItem('override-lab:event-season') || ''
     }
   } catch {
     return { sku: null, name: null }
@@ -82,6 +86,7 @@ const LEGACY = {
   dashboard: () => 'home',
   overview: (sku) => `match-day?event=${encodeURIComponent(sku || '')}`,
   matches: (sku, q) => `match-day?event=${encodeURIComponent(sku || '')}&view=matches&m=${encodeURIComponent(q.get('m') || '')}`,
+  stream: (sku, q) => `match-day?event=${encodeURIComponent(sku || '')}&view=video&m=${encodeURIComponent(q.get('m') || '')}`,
   team: (sku, q, team) => `intelligence?tab=strategy&event=${encodeURIComponent(sku || '')}&opp=${team || ''}`,
   tournaments: () => 'match-day',
   'find-competition': () => 'match-day',
@@ -92,7 +97,7 @@ const LEGACY = {
   alliance: (sku, q, opp) => `intelligence?tab=strategy${sku ? `&event=${sku}` : ''}${opp ? `&opp=${opp}` : ''}`,
   counter: (sku, q, opp) => `intelligence?tab=strategy${sku ? `&event=${sku}` : ''}${opp ? `&opp=${opp}` : ''}`,
   meta: (sku) => `intelligence?tab=analytics${sku ? `&event=${sku}` : ''}`,
-  field: () => 'simulation?tab=field',
+  field: (sku, q) => `simulation?tab=field&${new URLSearchParams([...q].filter(([key]) => key !== 'tab'))}`,
   simulator: () => 'simulation?tab=field',
   sim: () => 'simulation?tab=match',
   testing: () => 'development',
@@ -208,6 +213,10 @@ function Shell() {
   }, [isTeam, access.team])
 
   const { data: eventsData, loading: eventsLoading, reload: reloadEvents } = useApi(endpoints.events())
+  const { data: seasonRegistry } = useApi('/api/seasons')
+  useLayoutEffect(() => { setAutomaticSeason(seasonRegistry?.activeCompetition?.id) }, [seasonRegistry?.activeCompetition?.id])
+  const eventSeasonScope = getSelectedSeason() || String(seasonRegistry?.activeCompetition?.id || 'automatic-unverified')
+  const rememberedEvent = storedEvent.season === eventSeasonScope ? storedEvent : { sku: null, name: null }
   const events = Array.isArray(eventsData?.events) ? eventsData.events : []
   useEffect(() => {
     window.addEventListener('override-lab:live', reloadEvents)
@@ -223,10 +232,10 @@ function Shell() {
 
   const sku =
     eventParam ||
-    (['match-day', 'events', 'kiosk', 'match-analysis', 'development', 'intelligence', 'simulation', 'data'].includes(view) ? route.segs[1] || storedEvent.sku : null) ||
+    (['match-day', 'events', 'kiosk', 'match-analysis', 'development', 'intelligence', 'simulation', 'data'].includes(view) ? route.segs[1] || rememberedEvent.sku : null) ||
     null
   const eventName = route.q.get('name') || (sku ? events.find((event) => event.sku === sku)?.name : null) ||
-    (sku === storedEvent.sku ? storedEvent.name : null)
+    (sku === rememberedEvent.sku ? rememberedEvent.name : null)
 
   // Legacy routes from the old 21-link navigation land on their new workspace.
   useEffect(() => {
@@ -242,18 +251,27 @@ function Shell() {
     if (!sku) return
     try {
       localStorage.setItem('override-lab:event', sku)
+      localStorage.setItem('override-lab:event-season', eventSeasonScope)
       if (eventName) localStorage.setItem('override-lab:event-name', eventName)
     } catch {
       /* storage may be unavailable */
     }
-    setStoredEvent((previous) => previous.sku === sku && previous.name === (eventName || null)
+    setStoredEvent((previous) => previous.sku === sku && previous.name === (eventName || null) && previous.season === eventSeasonScope
       ? previous
-      : { sku, name: eventName || null })
-  }, [sku, eventName])
+      : { sku, name: eventName || null, season: eventSeasonScope })
+  }, [sku, eventName, eventSeasonScope])
 
   const go = (path) => {
     setDrawer(false)
     navigate(path)
+  }
+  const changeSeason = id => {
+    const q = new URLSearchParams(route.q.toString())
+    if (id) q.set('season', id); else q.delete('season')
+    for (const key of ['event', 'm', 'match', 'red', 'blue']) q.delete(key)
+    try { localStorage.removeItem('override-lab:event'); localStorage.removeItem('override-lab:event-name'); localStorage.removeItem('override-lab:event-season') } catch { /* optional preference */ }
+    setStoredEvent({ sku: null, name: null })
+    window.location.hash = `#/${view}?${q}`
   }
 
   // Data & events used to land on a removed "overview" page after an import. Whatever the
@@ -334,11 +352,12 @@ function Shell() {
       <div className="app mode-public">
         <a className="skip-link" href="#main-content">Skip to content</a>
         <PublicHeader view={view}>
+          <SeasonPicker onChange={changeSeason} />
           <ThemeMenu />
         </PublicHeader>
-        <main className="content page-enter" id="main-content" key={view}>
+        <main className="content page-enter" id="main-content" key={`${view}:${eventSeasonScope}`}>
           <ErrorBoundary key={`${view}:${route.segs.join('/')}:${route.q.toString()}`}>
-          {view === 'home' && <PublicHome />}
+          {view === 'home' && <Home />}
           {view === 'teams' && <PublicTeams query={route.q} />}
           {view === 'competitions' && <PublicCompetitions />}
           {view === 'public' && (
@@ -478,6 +497,7 @@ function Shell() {
           </div>
 
           <div className="topbar-actions">
+            <SeasonPicker onChange={changeSeason} />
             <button type="button" className="search-trigger" onClick={() => setPalette(true)} aria-label="Search tools, teams and events">
               <Icon name="search" size={16} />
               <span>Search</span>
@@ -506,7 +526,7 @@ function Shell() {
           </div>
         </header>
 
-        <main className="content page-enter" id="main-content" key={view}>
+        <main className="content page-enter" id="main-content" key={`${view}:${eventSeasonScope}`}>
           <ErrorBoundary key={`${view}:${route.segs.join('/')}:${route.q.toString()}`}>
           {view === 'home' && (isChapter && !isTeam ? <Chapter query={route.q} /> : <Home query={route.q} />)}
           {view === 'teams' && <PublicTeams query={route.q} />}
@@ -517,7 +537,8 @@ function Shell() {
           {view === 'match-day' && <MatchDay query={route.q} sku={sku} activeTeam={currentTeam} go={go} eventName={eventName} />}
           {view === 'intelligence' && <Intelligence query={route.q} sku={sku} activeTeam={currentTeam} />}
           {view === 'simulation' && <Simulation query={route.q} sku={sku} />}
-          {['development', 'match-analysis'].includes(view) && <MatchAnalysis sku={sku} team={currentTeam} />}
+          {view === 'match-analysis' && <MatchAnalysis sku={sku} team={currentTeam} />}
+          {view === 'development' && <Gate feature="robotTesting" title="Practice log"><Suspense fallback={<p role="status">Opening practice log…</p>}><Testing /></Suspense></Gate>}
           {view === 'events' && <MatchDay query={route.q} sku={eventParam} activeTeam={currentTeam} go={go} eventName={eventName} />}
           {view === 'kiosk' && <Kiosk sku={sku} team={currentTeam} go={go} />}
           {view === 'rules' && <Rules />}

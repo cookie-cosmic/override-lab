@@ -112,12 +112,13 @@ export default function StrategyLab({ query, sku }) {
           }}>Save observation</Btn>
         </div>
       </details>
-      <div className="strategy-controls">
+      <details className="tool-details"><summary>Run settings · speed, risk & event type</summary><div className="strategy-controls">
         <Field label="Simulation budget"><select value={mode} onChange={e => { invalidate(); setMode(e.target.value) }}><option value="quick">Quick · 500 / candidate</option><option value="standard">Standard · 5,000 / finalist</option><option value="deep">Deep · 50,000 / finalist</option></select></Field>
         <Field label="Risk preference"><select value={risk} onChange={e => { invalidate(); setRisk(e.target.value) }}>{['conservative', 'balanced', 'aggressive'].map(r => <option key={r}>{r}</option>)}</select></Field>
         <Field label="AWP event criteria"><select value={level} onChange={e => { invalidate(); setLevel(e.target.value) }}><option value="standard">Standard event</option><option value="worldsQualifier">Worlds qualifier</option></select></Field>
       </div>
-      <details><summary>Advanced assumptions and What-If</summary>
+      </details>
+      <details className="tool-details"><summary>Advanced assumptions and What-If</summary>
         <Field label="Reproducible seed"><input type="number" value={seed} onChange={e => { invalidate(); setSeed(e.target.value) }} /></Field>
         {profiles.filter(p => p.team).map(p => <fieldset key={p.team}><legend>{p.team} · {assumptions[p.team] ? 'modified assumptions' : 'estimated defaults'}</legend>
           <Field label="Robot build revision (changing it excludes older observations)"><input value={revisions[p.team] || 'current'} maxLength={80} onChange={e => { invalidate(); setRevisions(r => ({ ...r, [p.team]: e.target.value })) }} /></Field>

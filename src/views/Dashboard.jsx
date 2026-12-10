@@ -16,7 +16,6 @@ const place = (t) => [t.city, t.region, t.country].filter(Boolean).join(', ')
 const QUICK = [
   ['events', 'calendar', 'Explore events', 'Find and review tournaments'],
   ['intelligence?tab=teams', 'clipboard', 'Automatic scouting', 'Official match data and teams'],
-  ['match-analysis', 'trophy', 'Match analysis', 'Review results and improve'],
   ['kiosk', 'panel', 'Match-day kiosk', 'Next match and event queue']
 ]
 

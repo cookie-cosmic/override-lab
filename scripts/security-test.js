@@ -11,19 +11,24 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
-import { totpAt } from '../server/access.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const PORT = 4599
 const BASE = `http://127.0.0.1:${PORT}`
-const DATA = path.join(ROOT, '.tmp-security-test')
+const testBase = process.env.SECURITY_TEST_DATA_DIR
+if (testBase) fs.mkdirSync(path.resolve(testBase), { recursive: true })
+const DATA = testBase ? fs.mkdtempSync(path.join(path.resolve(testBase), 'http-security-')) : path.join(ROOT, '.tmp-security-test')
 
 // Deterministic test fixtures, not real credentials. They exist only for this process.
 const OWNER_ENTRY = 'test-owner-entry-code-not-a-real-secret'
 const OWNER_TOTP = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
 
-fs.rmSync(DATA, { recursive: true, force: true })
+if (!testBase) fs.rmSync(DATA, { recursive: true, force: true })
 fs.mkdirSync(DATA, { recursive: true })
+// Importing the authenticator helper must not initialize the developer's real database.
+process.env.VEX_DATA_DIR = DATA
+process.env.VEX_DB = ':memory:'
+const { totpAt } = await import('../server/access.js')
 
 const child = spawn(process.execPath, ['server/index.js'], {
   cwd: ROOT,
@@ -351,6 +356,26 @@ async function main() {
     assert.equal(res.status, 404)
   })
 
+  await check('scouting annotations are workspace scoped and excluded from public summaries', async () => {
+    const sku = 'SCOUTING-HTTP-FIXTURE'
+    const csv = ['Match,Red1,Red2,Blue1,Blue2,Red Score,Blue Score,Scheduled', ...Array.from({ length: 8 }, (_, i) => `${i + 1},1A,2A,3A,4A,${30 + i},20,2026-01-01T10:0${i}:00Z`)].join('\n')
+    assert.equal((await owner.post('/api/ingest/csv', { sku, name: 'Synthetic scouting HTTP fixture', csv })).status, 200)
+    const payload = { sku, team: '1A', data: { archetype: 'private-http-scouting-sentinel' } }
+    assert.equal((await teamA.post('/api/scouting', payload)).status, 200)
+    const teamB = client(teamTokenB)
+    assert.equal((await teamB.get(`/api/scouting?sku=${sku}`)).body.records.length, 0)
+    assert.equal((await teamB.get(`/api/scouting?sku=${sku}&workspaceTeam=75019D`)).status, 403)
+    assert.equal((await teamB.post('/api/scouting?workspaceTeam=75019D', payload)).status, 403)
+    assert.equal((await publicClient.get(`/api/scouting?sku=${sku}`)).status, 403)
+    const summary = await publicClient.get(`/api/events/${sku}/summary?workspaceTeam=75019D`)
+    assert.equal(summary.status, 200)
+    assert.equal(JSON.stringify(summary.body).includes('private-http-scouting-sentinel'), false)
+    const own = await teamA.get(`/api/events/${sku}/opponent?team=1A&own=75019D`)
+    assert.equal(own.status, 200)
+    assert.equal(JSON.stringify(own.body).includes('private-http-scouting-sentinel'), true)
+    assert.equal((await teamA.get(`/api/scouting?sku=${sku}`)).body.records.length, 1)
+  })
+
   await check('strategy predictions stay private, feature gated and immutable', async () => {
     const payload = { matchKey: 'synthetic::missing', eventSku: 'synthetic', result: { rulesVersion: 'synthetic-rules', modelVersion: 'synthetic-model', finalists: [{ win: 0.5 }] }, predictionRecordedBeforeResult: true }
     const saved = await teamA.post('/api/workspace/strategies', payload)
@@ -378,6 +403,71 @@ async function main() {
     assert.equal((await teamA.patch(`/api/workspace/strategy-observations/${observation.body.record.id}`, { value: 9 })).status, 409)
   })
 
+  await check('private replays enforce feature gates, immutable revisions and ownership', async () => {
+    const replay = { formatVersion: 1, durationSeconds: 10, rulesVersion: 'test-only', gameDefinitionVersion: 'test-only', source: { kind: 'manual', reviewed: true }, field: { width: 1, height: 1, units: 'normalized' }, robots: [], events: [], officialResult: { red: 10, blue: 5, verified: true } }
+    const saved = await teamA.post('/api/workspace/replays', { replay, title: 'private-replay-sentinel', id: 'forged-id', review: { team: '1234A' } })
+    assert.equal(saved.status, 200)
+    const record = saved.body.record
+    assert.notEqual(record.id, 'forged-id'); assert.equal(record.replay.officialResult.verified, false); assert.equal(record.review.team, '75019D')
+    assert.equal((await publicClient.get('/api/workspace/replays')).status, 401)
+    const freshChapter = await publicClient.post('/api/access/chapter', { code: chapterCode })
+    assert.ok([401, 403].includes((await client(freshChapter.body.token).get('/api/workspace/replays')).status))
+    const teamB = client(teamTokenB)
+    assert.equal((await teamB.get('/api/workspace/replays')).status, 403)
+    assert.equal((await teamB.get('/api/workspace/all')).body.collections.replays, undefined)
+    await owner.patch('/api/access/teams/1234A', { features: ['scouting', 'streamAnalysis'] })
+    assert.equal((await teamB.post(`/api/workspace/replays/${record.id}/promote`, {})).status, 403)
+    await owner.patch('/api/access/teams/1234A', { features: ['scouting', 'streamAnalysis', 'simulation'] })
+    assert.equal((await teamB.post(`/api/workspace/replays/${record.id}/promote`, {})).status, 404)
+    assert.equal((await publicClient.post(`/api/workspace/replays/${record.id}/promote`, {})).status, 401)
+    assert.deepEqual((await teamB.get('/api/workspace/replays')).body.records, [])
+    assert.equal((await teamB.get('/api/workspace/replays?team=75019D')).status, 403)
+    assert.equal((await teamB.post('/api/workspace/replays', { replay, correctionOf: record.id })).status, 404)
+    assert.equal((await teamB.del(`/api/workspace/replays/${record.id}`)).status, 404)
+    assert.equal((await teamA.patch(`/api/workspace/replays/${record.id}`, { replay })).status, 409)
+    assert.equal((await teamA.post('/api/workspace/replays', { replay: { ...replay, matchKey: 'changed' }, correctionOf: record.id })).status, 400)
+    const correction = await teamA.post('/api/workspace/replays', { replay, correctionOf: record.id })
+    assert.equal(correction.status, 200); assert.equal(correction.body.record.correctionOf, record.id)
+    assert.equal((await teamA.get('/api/workspace/replays')).body.records.length, 2)
+    assert.equal((await teamA.post('/api/workspace/replays', { replay: { ...replay, seasonId: 'V5RC:9001' } })).status, 400)
+    await owner.patch('/api/access/teams/1234A', { features: ['scouting'] })
+  })
+
+  await check('public recording index excludes private replay and scouting records', async () => {
+    const res = await publicClient.get('/api/events/SCOUTING-HTTP-FIXTURE/recordings')
+    assert.equal(res.status, 200)
+    assert.equal(res.body.coverage.matches, 8)
+    assert.equal(res.body.coverage.availabilityChecked, false)
+    assert.equal(res.text.includes('private-replay-sentinel'), false)
+    assert.equal(res.text.includes('private-http-scouting-sentinel'), false)
+    assert.ok(res.body.matches.every(row => row.state === 'unavailable'))
+    assert.equal((await publicClient.post('/api/events/SCOUTING-HTTP-FIXTURE/align', {})).status, 403)
+  })
+
+  await check('stream alignment skips wrong fields and removes stale ambiguous estimates', async () => {
+    const base = '/api/events/SCOUTING-HTTP-FIXTURE'
+    const source = { youtube_id: 'abcdefghijk', stream_start: '2026-01-01T10:00:00Z' }
+    assert.equal((await teamA.post(`${base}/videos`, { url: 'https://youtube.com.evil.test/watch?v=abcdefghijk' })).status, 400)
+    assert.equal((await teamA.post(`${base}/videos`, { ...source, duration_s: -1 })).status, 400)
+    assert.equal((await teamA.post(`${base}/videos`, { ...source, field: 'Wrong field' })).status, 200)
+    assert.equal((await teamA.post(`${base}/align`, {})).body.aligned, 0)
+    assert.equal((await teamA.post(`${base}/videos`, { ...source, duration_s: 600 })).status, 200)
+    const aligned = await teamA.post(`${base}/align`, {})
+    assert.equal(aligned.status, 200); assert.equal(aligned.body.aligned, 8)
+    const index = await publicClient.get(`${base}/recordings`)
+    assert.equal(index.body.coverage.linked, 8)
+    assert.ok(index.body.matches.every(row => row.references.every(ref => ref.timestampBasis === 'schedule-estimate' && ref.verifiedTimestamp === false)))
+    assert.equal((await teamA.post(`${base}/videos`, { ...source, youtube_id: 'lmnopqrstuv', duration_s: 600 })).status, 200)
+    assert.equal((await teamA.post(`${base}/align`, {})).body.aligned, 0)
+    assert.equal((await publicClient.get(`${base}/recordings`)).body.coverage.linked, 0)
+  })
+
+  await check('replay validation rejects malformed and falsely official simulation data', async () => {
+    assert.equal((await teamA.post('/api/workspace/replays', { replay: {} })).status, 400)
+    const replay = { formatVersion: 1, durationSeconds: 10, rulesVersion: 'test-only', gameDefinitionVersion: 'test-only', source: { kind: 'simulated' }, field: { width: 1, height: 1, units: 'normalized' }, robots: [], officialResult: { verified: true } }
+    assert.equal((await teamA.post('/api/workspace/replays', { replay })).status, 400)
+  })
+
   await check('owner can inspect any team workspace without a PIN', async () => {
     const res = await owner.get('/api/workspace/all?team=75019D')
     assert.equal(res.status, 200)
@@ -388,6 +478,24 @@ async function main() {
   await check('owner view requires an explicit team', async () => {
     const res = await owner.get('/api/workspace/all')
     assert.equal(res.status, 400)
+  })
+
+  await check('Infinity diagnostics and scheduler operations require server authorization', async () => {
+    assert.equal((await publicClient.get('/api/system/health')).status, 403)
+    assert.equal((await teamA.get('/api/system/health')).status, 403)
+    assert.equal((await publicClient.post('/api/system/jobs/run', {})).status, 403)
+    const res = await owner.get('/api/system/health')
+    assert.equal(res.status, 200)
+    assert.equal(res.body.database.healthy, true)
+    assert.equal(JSON.stringify(res.body).includes(OWNER_ENTRY), false)
+    assert.equal(JSON.stringify(res.body).includes(pinA), false)
+  })
+  await check('rules source review remains owner-only and cannot activate scoring', async () => {
+    assert.equal((await publicClient.get('/api/system/rules')).status, 403)
+    assert.equal((await teamA.get('/api/system/rules')).status, 403)
+    assert.equal((await teamA.post('/api/system/rules/fake/review', { decision: 'source-reviewed' })).status, 403)
+    assert.equal((await owner.get('/api/system/rules')).status, 200)
+    assert.equal((await owner.post('/api/system/rules/fake/review', { decision: 'activate-engine' })).status, 400)
   })
 
   await check('suspending a team blocks new logins', async () => {

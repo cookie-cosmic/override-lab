@@ -3,6 +3,7 @@ import { endpoints, useApi, fmt, pct, sign, dateTime } from '../api.js'
 import { Card, Stat, Badge, Table, Loading, ErrorBox, TeamTag, Note, Prose, Claims, Empty, Btn, Field, KV } from '../components/ui.jsx'
 import { Radar, ProbMeter } from '../components/charts.jsx'
 import TeamHistory from '../components/History.jsx'
+import TeamDossier from '../components/TeamDossier.jsx'
 
 const Z_LABELS = {
   scoring: 'Scoring',
@@ -108,6 +109,7 @@ export default function TeamPage({ sku, team, vs, navigate }) {
   if (data.rosterOnly) {
     return (
       <div>
+        <TeamDossier key={team} team={team} />
         <Note tone="warn">{data.notes?.[0]}</Note>
         <TeamHistory
           team={team}
@@ -141,6 +143,7 @@ export default function TeamPage({ sku, team, vs, navigate }) {
 
   return (
     <div>
+      <TeamDossier key={team} team={team} />
       <div className="grid g4" style={{ marginBottom: 16 }}>
         <Stat label="Record" value={`${t.wins}–${t.losses}${t.ties ? `–${t.ties}` : ''}`} sub={`${t.matches} matches · seed ${t.rank ?? '—'}`} />
         <Stat label="Elo" value={t.elo} sub={`80% band ${t.eloBand?.[0]}–${t.eloBand?.[1]}`} />

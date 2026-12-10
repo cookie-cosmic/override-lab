@@ -2,10 +2,10 @@ import React, { useEffect } from 'react'
 import { useAccess } from '../access/AccessContext.jsx'
 import { endpoints, jpost, useApi } from '../api.js'
 
-export function useEventIntelligence(sku, team) {
+export function useEventIntelligence(sku, team, mode = 'partners') {
   const { can } = useAccess()
   const canSync = can('matchDay')
-  const result = useApi(sku ? `/api/events/${encodeURIComponent(sku)}/intelligence?team=${encodeURIComponent(team || '')}` : null)
+  const result = useApi(sku ? `/api/events/${encodeURIComponent(sku)}/intelligence?team=${encodeURIComponent(team || '')}&mode=${mode}` : null)
   useEffect(() => {
     if (!sku) return
     let alive = true

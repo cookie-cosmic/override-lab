@@ -111,10 +111,13 @@ export function Btn({ children, onClick, variant = '', size = '', type = 'button
 }
 
 export function Field({ label, hint, children }) {
+  const generatedId = React.useId()
+  const control = React.isValidElement(children) && ['input', 'select', 'textarea'].includes(children.type)
+  const controlId = control ? children.props.id || generatedId : undefined
   return (
     <div className="field">
-      {label && <label>{label}</label>}
-      {children}
+      {label && <label htmlFor={controlId}>{label}</label>}
+      {control ? React.cloneElement(children, { id: controlId }) : children}
       {hint && <span className="hint">{hint}</span>}
     </div>
   )
@@ -125,7 +128,7 @@ export function Note({ tone = '', children, ...props }) {
 }
 
 export function Loading({ label = 'Loading…' }) {
-  return <div className="loading">{label}</div>
+  return <div className="loading loading-state" role="status" aria-live="polite"><span className="loading-orbit" aria-hidden="true"><i /><i /><i /></span><strong>{label}</strong><span className="loading-skeleton" aria-hidden="true"><i /><i /><i /></span></div>
 }
 
 export function ErrorBox({ error, onRetry }) {

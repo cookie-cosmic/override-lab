@@ -17,6 +17,19 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - name: Wait for matching backend release
+        run: |
+          node --input-type=module <<'NODE'
+          for (let attempt = 0; attempt < 60; attempt++) {
+            try {
+              const response = await fetch('https://override-lab.onrender.com/api/health', { signal: AbortSignal.timeout(15000) });
+              const health = await response.json();
+              if (response.ok && health.ok && health.release === process.env.GITHUB_SHA) process.exit(0);
+            } catch {}
+            await new Promise(resolve => setTimeout(resolve, 10000));
+          }
+          throw new Error('Matching backend release did not become healthy; frontend deployment withheld');
+          NODE
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
