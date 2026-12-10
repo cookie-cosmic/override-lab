@@ -1,3 +1,4 @@
+import { boardMarks } from './board.js'
 // Override field model and scoring.
 //
 // Geometry follows the 12 ft field used by the season's reference implementation: nine goals,
@@ -68,6 +69,7 @@ export const nextId = () => `${Date.now().toString(36)}-${(uid++).toString(36)}`
 
 export function emptyScenario() {
   return {
+    marks: [],
     goals: {},
     toggles: { 0: 'yellow', 1: 'yellow', 2: 'yellow', 3: 'yellow' },
     robots: { red: 0, blue: 0 },
@@ -81,8 +83,12 @@ export function normalizeScenario(input) {
   if (!input || typeof input !== 'object') return base
   return {
     ...base,
-    ...input,
-    goals: input.goals && typeof input.goals === 'object' ? input.goals : {},
+    marks: boardMarks(input.marks),
+    goals: Object.fromEntries(GOALS.map(g => [g.id, Array.isArray(input.goals?.[g.id]) ? input.goals[g.id].slice(0, 128).flatMap((node, i) => {
+      if (node?.type === 'cup') return [{ id: String(node.id || i).slice(0,70), type: 'cup', clearUp: Boolean(node.clearUp) }]
+      if (node?.type !== 'pin' || !['red','blue','yellow'].includes(node.top) || !['red','blue','yellow'].includes(node.bottom)) return []
+      return [{ id: String(node.id || i).slice(0,70), type: 'pin', top: node.top, bottom: node.bottom, preset: node.preset }]
+    }) : []])),
     toggles: { ...base.toggles, ...(input.toggles || {}) },
     robots: { ...base.robots, ...(input.robots || {}) },
     auto: { ...base.auto, ...(input.auto || {}) },

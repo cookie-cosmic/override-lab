@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useTeam } from '../team/TeamContext.jsx'
 import { useAccess } from '../access/AccessContext.jsx'
+import FieldCanvas from '../components/FieldCanvas.jsx'
+import { pinPlacement } from '../field/board.js'
 import { peekTeam, writeTeamData } from '../team/store.js'
 import { useTeamStore } from '../team/TeamContext.jsx'
 import {
@@ -158,6 +160,7 @@ export default function Field({ query }) {
   const [name, setName] = useState('')
   const [note, setNote] = useState('')
   const [linkCopied, setLinkCopied] = useState(false)
+  const [notice, setNotice] = useState('')
   const { value: saved, save: saveSaved } = useTeamStore('field-scenarios', { items: [] }, team)
   const loadedTeam = useRef(team)
 
@@ -173,8 +176,7 @@ export default function Field({ query }) {
     if (team) writeTeamData(team, 'field-draft', scenario)
   }, [scenario, team])
 
-  // A shared read-only link carries the scenario in the URL; it is not saved until the user
-  // chooses to keep it.
+  // A shared link opens a local working copy. Named saved plans remain unchanged.
   useEffect(() => {
     const payload = query?.get('scenario')
     if (!payload) return
@@ -212,6 +214,14 @@ export default function Field({ query }) {
     setPast((p) => [...p, clone(scenario)])
     setScenario(next)
   }
+  useEffect(() => {
+    const key = event => {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'z' || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName) || event.target.isContentEditable) return
+      event.preventDefault(); event.shiftKey ? redo() : undo()
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [past, future, scenario])
 
   const result = useMemo(() => scoreScenario(scenario), [scenario])
   const goal = goalById(goalId) || GOALS[8]
@@ -220,10 +230,9 @@ export default function Field({ query }) {
 
   // Pins never sit directly on pins: a pin placed above another needs the cup that the real
   // stack has. Without it the halves between them are physically hidden and nothing scores.
-  const addPin = () => change((s) => {
+  const addPin = (preset = pinPreset) => change((s) => {
     const current = stackOf(s, goal.id)
-    const needsCup = current.length > 0 && current[current.length - 1].type === 'pin'
-    s.goals[goal.id] = [...current, ...(needsCup ? [makeCup(false)] : []), makePin(pinPreset)]
+    s.goals[goal.id] = pinPlacement(current, makePin(preset), makeCup(false))
   })
   const addCup = (clearUp) => change((s) => { s.goals[goal.id] = [...stackOf(s, goal.id), makeCup(clearUp)] })
   const removeTop = () => change((s) => { s.goals[goal.id] = stackOf(s, goal.id).slice(0, -1) })
@@ -245,17 +254,19 @@ export default function Field({ query }) {
     saveSaved((prev) => ({ items: [entry, ...(prev.items || [])].slice(0, 25) }))
     setName('')
     setNote('')
+    setNotice('Plan saved on this device.')
   }
 
   const copyLink = async () => {
     const payload = btoa(unescape(encodeURIComponent(JSON.stringify(scenario))))
-    const url = `${window.location.origin}${window.location.pathname}#/field?scenario=${encodeURIComponent(payload)}`
+    const url = `${window.location.origin}${window.location.pathname}#/simulation?tab=field&sandbox=override&scenario=${encodeURIComponent(payload)}`
+    if (url.length > 16000) { setNotice('This plan is too detailed for a share link. Export an image instead.'); return }
     try {
       await navigator.clipboard.writeText(url)
       setLinkCopied(true)
       window.setTimeout(() => setLinkCopied(false), 2000)
     } catch {
-      window.prompt('Copy this read-only scenario link', url)
+      window.prompt('Copy this plan link', url)
     }
   }
 
@@ -269,10 +280,11 @@ export default function Field({ query }) {
   }
 
   return (
-    <div className="field-layout">
+    <div className="field-layout field-studio">
       <Card
-        title="Override field"
-        subtitle={`${team} · click a goal to edit it, a toggle to change its state`}
+        className="field-board"
+        title="Pin simulator & whiteboard"
+        subtitle="Place pins, sketch routes and share a plan"
         right={
           <div className="row" style={{ gap: 6 }}>
             <Btn size="sm" onClick={undo} disabled={!past.length}>Undo</Btn>
@@ -281,8 +293,9 @@ export default function Field({ query }) {
           </div>
         }
       >
-        <div className={`field-svg-wrap ${flip ? 'flip' : ''}`}>
-          <svg viewBox="0 0 600 600" className="field-svg" role="group" aria-label="Override field">
+        <div className="field-score-strip" aria-label="Planned score"><span className="red">Red <strong>{result.red}</strong></span><span className="tiny dim">Hypothetical score</span><span className="blue">Blue <strong>{result.blue}</strong></span></div>
+        <div className="mobile-pin-tools" aria-label="Quick pin placement">{PIN_PRESETS.map(p => <Btn key={p.id} aria-label={`Quick ${p.label.toLowerCase()} pin`} onClick={() => addPin(p.id)}><span className="pin-preview" aria-hidden="true"><i style={{background:COLOR_HEX[p.top]}} /><i style={{background:COLOR_HEX[p.bottom]}} /></span>+</Btn>)}</div>
+        <FieldCanvas scenario={scenario} change={change} flip={flip} setFlip={value => setPref({ fieldOrientation: value ? 'red-top' : 'blue-bottom' })}>
             <rect x="24" y="24" width="552" height="552" rx="14" className="field-surface" />
             <polygon points="24,24 576,24 300,300" className="quad blue" />
             <polygon points="576,24 576,576 300,300" className="quad blue" />
@@ -346,13 +359,12 @@ export default function Field({ query }) {
             {Array.from({ length: Math.min(2, Number(scenario.robots.blue) || 0) }).map((_, i) => (
               <rect key={`b${i}`} x={314 + i * 14} y={310} width="11" height="11" rx="2" fill={COLOR_HEX.blue} aria-hidden="true" />
             ))}
-          </svg>
-        </div>
+        </FieldCanvas>
 
         <div className="field-legend tiny dim">
-          <span><i className="dot red" /> red side (y + x &lt; 0)</span>
+          <span><i className="dot red" /> red side</span>
           <span><i className="dot blue" /> blue side</span>
-          <span>yellow diamond = quadrant toggle (cycle yellow → red → blue)</span>
+          <span>Diamonds control yellow pin ownership</span>
           <label className="inline-check">
             <input
               type="checkbox"
@@ -365,12 +377,18 @@ export default function Field({ query }) {
       </Card>
 
       <Card
-        title={`${goal.label} · quadrant ${QUADRANT_NAMES[goal.quadrant]}`}
+        className="field-editor"
+        title={goal.label}
         subtitle={ownerLabel(scenario, goal)}
         right={<Btn size="sm" variant="ghost" onClick={clearGoal} disabled={!stack.length}>Clear goal</Btn>}
       >
+        <p className="small dim">Choose a pin to place it in this goal. Cups between pins are added automatically.</p>
+        <div className="pin-palette" aria-label="Add a pin">
+          {PIN_PRESETS.map(p => <button key={p.id} type="button" className="pin-choice" onClick={() => { setPinPreset(p.id); addPin(p.id) }} aria-label={`Add ${p.label.toLowerCase()} pin`}><span className="pin-preview" aria-hidden="true"><i style={{ background: COLOR_HEX[p.top] }} /><i style={{ background: COLOR_HEX[p.bottom] }} /></span><strong>{p.label}</strong><span className="tiny dim">+ Add pin</span></button>)}
+        </div>
+        <div className="field-controls"><Btn onClick={removeTop} disabled={!stack.length}>Remove last piece</Btn><span className="tiny dim">{stack.filter(n => n.type === 'pin').length} pins in this goal</span></div>
+        <details className="tool-details"><summary>Edit stack & cups</summary>
         <StackView stack={stack} goal={goal} onChange={change} />
-
         <div className="field-controls">
           <label className="field-control">
             <span className="tiny dim">Pin type</span>
@@ -380,7 +398,7 @@ export default function Field({ query }) {
               ))}
             </select>
           </label>
-          <Btn size="sm" variant="primary" onClick={addPin}>+ Pin</Btn>
+          <Btn size="sm" variant="primary" onClick={() => addPin()}>+ Pin</Btn>
           <Btn size="sm" onClick={() => addCup(true)}>+ Cup (clear up)</Btn>
           <Btn size="sm" onClick={() => addCup(false)}>+ Cup (clear down)</Btn>
           <Btn size="sm" variant="ghost" onClick={removeTop} disabled={!stack.length}>Remove top</Btn>
@@ -389,7 +407,9 @@ export default function Field({ query }) {
           A pin scores each visible half: {POINTS.alliancePin} for an alliance colour, {POINTS.yellowPin} for yellow to
           the owner. The bottom half of a pin sitting in the goal is always covered.
         </p>
+        </details>
 
+        <details className="tool-details"><summary>Match settings & toggle ownership</summary>
         <div className="toggle-row">
           <span className="tiny dim">Toggles</span>
           {TOGGLES.map((t) => (
@@ -467,6 +487,7 @@ export default function Field({ query }) {
             </label>
           ))}
         </div>
+        </details>
       </Card>
 
       <Card title="Live score" subtitle="updates with every placement">
@@ -479,6 +500,7 @@ export default function Field({ query }) {
           red {result.margin === 0 ? 'level' : result.margin > 0 ? `+${result.margin}` : result.margin}
         </div>
 
+        <details className="tool-details"><summary>Score breakdown & autonomous checklist</summary>
         <Table head={['Source', 'Side', 'Pts']}>
           {['alliance_pin', 'yellow_pin', 'midfield', 'auto_bonus'].map((src) => {
             const rows = result.lines.filter((l) => l.source === src)
@@ -519,15 +541,17 @@ export default function Field({ query }) {
         <p className="tiny dim">
           AWP here is a checklist on a planned end state, not a guarantee of an official Autonomous Win Point.
         </p>
+        </details>
       </Card>
 
       <Card title="Saved scenarios" subtitle={`${team} only`}>
         <div className="save-row">
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Scenario name" maxLength={40} />
-          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" maxLength={80} />
+          <input aria-label="Plan name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Plan name" maxLength={40} />
+          <input aria-label="Plan note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" maxLength={80} />
           <Btn size="sm" variant="primary" onClick={saveScenario}>Save</Btn>
-          <Btn size="sm" variant="ghost" onClick={copyLink}>{linkCopied ? 'Link copied' : 'Read-only link'}</Btn>
+          <Btn size="sm" variant="ghost" onClick={copyLink}>{linkCopied ? 'Link copied' : 'Copy plan link'}</Btn>
         </div>
+        <p className="tiny dim" role="status">{notice}</p>
         {!saved.items.length && <p className="dim small">Nothing saved for this team yet.</p>}
         {saved.items.length > 0 && (
           <Table head={['Scenario', 'Score', 'Saved', '']}>
@@ -543,7 +567,7 @@ export default function Field({ query }) {
                   <td className="mono tiny">{new Date(s.savedAt).toLocaleDateString()}</td>
                   <td>
                     <div className="row" style={{ gap: 4 }}>
-                      <Btn size="sm" variant="ghost" onClick={() => setScenario(normalizeScenario(s.scenario))}>Load</Btn>
+                      <Btn size="sm" variant="ghost" onClick={() => { change(next => Object.assign(next, normalizeScenario(s.scenario))); setNotice(`Loaded ${s.name}.`) }}>Load</Btn>
                       <Btn
                         size="sm"
                         variant="ghost"

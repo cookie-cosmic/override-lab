@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { endpoints, setOwnerWorkspaceTeam, useApi } from './api.js'
 import Landing from './views/Landing.jsx'
 import Home from './views/Home.jsx'
@@ -7,6 +7,7 @@ import Intelligence from './views/Intelligence.jsx'
 import Simulation from './views/Simulation.jsx'
 import MatchAnalysis from './views/MatchAnalysis.jsx'
 import Kiosk from './views/Kiosk.jsx'
+import { Gate } from './views/AccessPanel.jsx'
 import Rules from './views/Rules.jsx'
 import Settings from './views/Settings.jsx'
 import DataPage from './views/DataPage.jsx'
@@ -27,6 +28,7 @@ import ErrorBoundary from './components/ErrorBoundary.jsx'
 import { THEMES, useTheme } from './theme.js'
 import SeasonPicker from './components/SeasonPicker.jsx'
 import { getSelectedSeason, setAutomaticSeason } from './season/context.js'
+const Testing = lazy(() => import('./views/Testing.jsx'))
 
 // Six primary destinations plus Settings. Everything else is a tab inside one of them.
 const NAV = [
@@ -48,7 +50,7 @@ const TITLES = {
   'match-day': 'Match Day',
   intelligence: 'Intelligence',
   simulation: 'Simulation',
-  development: 'Match Analysis',
+  development: 'Practice log',
   'match-analysis': 'Match Analysis',
   events: 'Events',
   kiosk: 'Kiosk',
@@ -96,7 +98,7 @@ const LEGACY = {
   alliance: (sku, q, opp) => `intelligence?tab=strategy${sku ? `&event=${sku}` : ''}${opp ? `&opp=${opp}` : ''}`,
   counter: (sku, q, opp) => `intelligence?tab=strategy${sku ? `&event=${sku}` : ''}${opp ? `&opp=${opp}` : ''}`,
   meta: (sku) => `intelligence?tab=analytics${sku ? `&event=${sku}` : ''}`,
-  field: () => 'simulation?tab=field',
+  field: (sku, q) => `simulation?tab=field&${new URLSearchParams([...q].filter(([key]) => key !== 'tab'))}`,
   simulator: () => 'simulation?tab=field',
   sim: () => 'simulation?tab=match',
   testing: () => 'development',
@@ -536,7 +538,8 @@ function Shell() {
           {view === 'match-day' && <MatchDay query={route.q} sku={sku} activeTeam={currentTeam} go={go} eventName={eventName} />}
           {view === 'intelligence' && <Intelligence query={route.q} sku={sku} activeTeam={currentTeam} />}
           {view === 'simulation' && <Simulation query={route.q} sku={sku} />}
-          {['development', 'match-analysis'].includes(view) && <MatchAnalysis sku={sku} team={currentTeam} />}
+          {view === 'match-analysis' && <MatchAnalysis sku={sku} team={currentTeam} />}
+          {view === 'development' && <Gate feature="robotTesting" title="Practice log"><Suspense fallback={<p role="status">Opening practice log…</p>}><Testing /></Suspense></Gate>}
           {view === 'events' && <MatchDay query={route.q} sku={eventParam} activeTeam={currentTeam} go={go} eventName={eventName} />}
           {view === 'kiosk' && <Kiosk sku={sku} team={currentTeam} go={go} />}
           {view === 'rules' && <Rules />}

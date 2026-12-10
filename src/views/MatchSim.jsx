@@ -19,6 +19,9 @@ export default function MatchSim({ query, sku }) {
   const [result, setResult] = useState(null)
   const [message, setMessage] = useState(null)
   const loaded = useRef(new Set())
+  const [running, setRunning] = useState(false)
+  const generation = useRef(0)
+  useEffect(() => () => { generation.current++ }, [])
 
   const numbers = useMemo(() => [red.a, red.b, blue.a, blue.b].map((v) => String(v || '').trim().toUpperCase()).filter(Boolean), [red, blue])
 
@@ -32,24 +35,29 @@ export default function MatchSim({ query, sku }) {
   }, [])
 
   const profile = (n) => (n ? records[String(n).trim().toUpperCase()] : null)
-  const redProfiles = [red.a, red.b].map(profile).filter(Boolean)
-  const blueProfiles = [blue.a, blue.b].map(profile).filter(Boolean)
 
-  const run = () => {
+  const run = async () => {
     setMessage(null)
     if (new Set(numbers).size !== numbers.length) { setMessage('A team cannot occupy more than one match position.'); return }
-    if (!redProfiles.length || !blueProfiles.length) {
+    if (!red.a && !red.b || !blue.a && !blue.b) {
       setMessage('Enter at least one team on each side. A team without a scored match this season has no distribution, so no estimate is produced.')
       return
     }
+    const id = ++generation.current
+    setRunning(true)
+    const fetched = await Promise.all(numbers.map(n => profile(n) || load(n)))
+    if (id !== generation.current) return
+    setRunning(false)
+    const available = Object.fromEntries(numbers.map((n,i) => [n, fetched[i]]))
     const missing = [red.a, red.b, blue.a, blue.b]
       .map((v) => String(v || '').trim().toUpperCase())
-      .filter((v) => v && records[v]?.avgScore == null)
+      .filter((v) => v && (available[v]?.avgScore == null || !available[v]?.matches))
     if (missing.length) {
       setMessage(`${missing.join(', ')} has no scored matches this season, so it cannot be simulated. Teams listed without a distribution are left out rather than guessed.`)
       return
     }
-    setResult({ out: simulate(redProfiles, blueProfiles), red: redProfiles, blue: blueProfiles, at: new Date().toISOString() })
+    const redReady = [red.a, red.b].map(n => available[String(n).trim().toUpperCase()]).filter(Boolean), blueReady = [blue.a, blue.b].map(n => available[String(n).trim().toUpperCase()]).filter(Boolean)
+    setResult({ out: simulate(redReady, blueReady), red: redReady, blue: blueReady, at: new Date().toISOString() })
   }
 
   const field = (side, setSide, tone) => (
@@ -60,7 +68,7 @@ export default function MatchSim({ query, sku }) {
           <TeamNumberInput
             label={`${tone === 'var(--red)' ? 'Red' : 'Blue'} ${slot === 'a' ? 'team one' : 'team two'}`}
             value={side[slot]}
-            onChange={value => { clearError(side[slot]); setSide({ ...side, [slot]: value }); setMessage(null); setResult(null) }}
+            onChange={value => { generation.current++; setRunning(false); clearError(side[slot]); setSide({ ...side, [slot]: value }); setMessage(null); setResult(null) }}
             onCommit={load} loading={loading[side[slot]]} error={errors[side[slot]]}
           />
         </Field>
@@ -83,10 +91,10 @@ export default function MatchSim({ query, sku }) {
           {field(blue, setBlue, 'var(--blue)')}
         </div>
         <div className="row" style={{ gap: 8, marginTop: 10 }}>
-          <Btn variant="primary" onClick={run} disabled={numbers.some((n) => loading[n])}>
-            Run simulation
+          <Btn variant="primary" onClick={run} disabled={running} aria-busy={running}>
+            {running ? 'Loading team records…' : 'Run simulation'}
           </Btn>
-          <Btn variant="ghost" onClick={() => { setRed({ a: '', b: '' }); setBlue({ a: '', b: '' }); setResult(null); setMessage(null) }}>
+          <Btn variant="ghost" onClick={() => { generation.current++; setRunning(false); setRed({ a: '', b: '' }); setBlue({ a: '', b: '' }); setResult(null); setMessage(null) }}>
             Clear
           </Btn>
           <span className="tiny dim">20,000 trials · shared engine</span>

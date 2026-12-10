@@ -128,7 +128,7 @@ export function Note({ tone = '', children, ...props }) {
 }
 
 export function Loading({ label = 'Loading…' }) {
-  return <div className="loading">{label}</div>
+  return <div className="loading loading-state" role="status" aria-live="polite"><span className="loading-orbit" aria-hidden="true"><i /><i /><i /></span><strong>{label}</strong><span className="loading-skeleton" aria-hidden="true"><i /><i /><i /></span></div>
 }
 
 export function ErrorBox({ error, onRetry }) {

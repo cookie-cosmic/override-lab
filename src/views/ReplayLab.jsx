@@ -15,6 +15,7 @@ export default function ReplayLab({ sku, matchKey, seasonId, capabilityAdapter =
   const [video, setVideo] = useState(null), [duration, setDuration] = useState(''), [teamInput, setTeamInput] = useState(''), [selectedMatch, setSelectedMatch] = useState(matchKey || '')
   const [annotation, setAnnotation] = useState({ robot: '', t: '', x: '', y: '', unknown: false }), [sourceUrl, setSourceUrl] = useState('')
   const [evidence, setEvidence] = useState({ metric: 'cycleSeconds', start: '', end: '', outcome: '1', revision: 'current', observedAt: '' })
+  const [playbackKey, setPlaybackKey] = useState(0)
   const archivedMatch = replay?.matchKey ? event?.matches?.find(m => m.key === replay.matchKey) : null
   useEffect(() => () => { if (video) URL.revokeObjectURL(video) }, [video])
   const accept = (value, record = null) => {
@@ -22,7 +23,7 @@ export default function ReplayLab({ sku, matchKey, seasonId, capabilityAdapter =
     const parsedSeason = parsed.seasonId == null ? null : String(parsed.seasonId).replace(/^V5RC:/, '')
     if (parsedSeason !== (seasonId == null ? null : String(seasonId))) throw new Error('Select the replay’s season before importing it.')
     if (sku && parsed.eventSku !== sku) throw new Error('Replay belongs to a different event. Open that event or import without an event selected.')
-    setReplay(parsed); setOriginal(record); setError(''); setMessage(''); setVideo(null); setAnnotation(a => ({ ...a, robot: parsed.robots[0]?.id || '' }))
+    setReplay(parsed); setPlaybackKey(key => key+1); setOriginal(record); setError(''); setMessage(''); setVideo(null); setAnnotation(a => ({ ...a, robot: parsed.robots[0]?.id || '' }))
   }
   const attempt = action => { try { action(); setError('') } catch (e) { setError(e.message) } }
   const exportReplay = () => {
@@ -72,7 +73,12 @@ export default function ReplayLab({ sku, matchKey, seasonId, capabilityAdapter =
     {replay && <Card title="Replay review">
       {archivedMatch && <p>Archived match result: {archivedMatch.redScore ?? '—'} red · {archivedMatch.blueScore ?? '—'} blue. Imported observations do not change the archived result.</p>}
       {replay.officialResult && <Note tone="warn">This file includes a user-supplied result. It is unverified and is not used for scoring or ratings.</Note>}
-      <ReplayPlayer replay={replay} localVideo={video} />
+      <ReplayPlayer key={playbackKey} replay={replay} localVideo={video} onObserve={['manual','observed','telemetry'].includes(replay.source.kind) ? point => attempt(() => {
+        if (!annotation.robot) throw new Error('Select the robot to observe.')
+        setReplay(validateReplay({ ...replay, source: { ...replay.source, reviewed: false }, robots: replay.robots.map(robot => robot.id === annotation.robot ? { ...robot, positions: [...robot.positions.filter(p => p.t !== point.t), { ...point, confidence: null }].sort((a,b) => a.t-b.t) } : robot) }))
+        setAnnotation(a => ({ ...a, ...Object.fromEntries(Object.entries(point).map(([key,value]) => [key,String(value)])) })); setMessage('Position recorded. Save a revision when finished.')
+      }) : null} />
+      <Field label="Robot to place on the field"><select value={annotation.robot} onChange={e => setAnnotation(a => ({ ...a, robot:e.target.value }))}>{replay.robots.map(r => <option key={r.id} value={r.id}>{r.team || r.id}</option>)}</select></Field>
       <Field label="Open a local video you own or may review"><input type="file" accept="video/*" onChange={e => { const file = e.target.files?.[0]; if (file) setVideo(URL.createObjectURL(file)); e.target.value = '' }} /></Field>
       <details><summary>Add a position observation</summary>
         <div className="brief-grid">

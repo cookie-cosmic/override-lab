@@ -238,14 +238,6 @@ export default function Testing() {
                   </select>
                 </label>
                 <label>
-                  <span>Robot version</span>
-                  <input value={form.robotVersion} onChange={(e) => setForm({ ...form, robotVersion: e.target.value })} placeholder="e.g. intake v2" maxLength={40} />
-                </label>
-                <label>
-                  <span>Driver / tester</span>
-                  <input value={form.driver} onChange={(e) => setForm({ ...form, driver: e.target.value })} placeholder="optional" maxLength={40} />
-                </label>
-                <label>
                   <span>Trials</span>
                   <input type="number" min="1" value={form.trials} onChange={(e) => setForm({ ...form, trials: e.target.value })} required />
                 </label>
@@ -253,6 +245,10 @@ export default function Testing() {
                   <span>Successes</span>
                   <input type="number" min="0" value={form.successes} onChange={(e) => setForm({ ...form, successes: e.target.value })} required />
                 </label>
+              </div>
+              <details className="tool-details"><summary>Optional build and test details</summary><div className="form-grid">
+                <label><span>Robot version</span><input value={form.robotVersion} onChange={e => setForm({ ...form, robotVersion:e.target.value })} placeholder="e.g. intake v2" maxLength={40} /></label>
+                <label><span>Driver / tester</span><input value={form.driver} onChange={e => setForm({ ...form, driver:e.target.value })} placeholder="optional" maxLength={40} /></label>
                 <label>
                   <span>Average cycle (s)</span>
                   <input type="number" min="0" step="0.1" value={form.avgCycle} onChange={(e) => setForm({ ...form, avgCycle: e.target.value })} placeholder="optional" />
@@ -298,6 +294,7 @@ export default function Testing() {
                   <input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="What actually happened" maxLength={200} />
                 </label>
               </div>
+              </details>
               {error && <Note tone="warn">{error}</Note>}
               <div className="row"><Btn type="submit" variant="primary" size="sm">Save session</Btn></div>
             </form>

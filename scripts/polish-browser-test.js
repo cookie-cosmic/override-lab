@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
-const root = path.resolve('dist'), out = path.resolve('output/pdf/images')
+const root = path.resolve('dist'), out = path.resolve(process.env.POLISH_CAPTURE_DIR || 'output/pdf/images')
 fs.mkdirSync(out, { recursive: true })
 const server = http.createServer((req, res) => {
   const file = path.resolve(root, '.' + new URL(req.url, 'http://localhost').pathname)
@@ -42,7 +42,7 @@ try {
   await page.goto(base + '/#/simulation?tab=field')
   await page.getByRole('button', { name: 'Open Override 2D sandbox' }).click()
   await page.getByRole('group', { name: 'Override field', exact: true }).waitFor()
-  const add = page.getByRole('button', { name: '+ Pin', exact: true })
+  const add = page.getByRole('button', { name: 'Add red / yellow pin', exact: true })
   await add.click()
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await page.getByRole('button', { name: 'Redo', exact: true }).click()

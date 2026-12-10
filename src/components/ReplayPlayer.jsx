@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { approvedVideo, positionAt, replayLabel } from '../../shared/replay.js'
 import { Btn, Note } from './ui.jsx'
-export default function ReplayPlayer({ replay, localVideo = null }) {
+export default function ReplayPlayer({ replay, localVideo = null, onObserve = null }) {
   const [time, setTime] = useState(0), [playing, setPlaying] = useState(false), [speed, setSpeed] = useState(1), [selected, setSelected] = useState('all'), [trails, setTrails] = useState(true), [heat, setHeat] = useState(false)
   const video = useRef(null)
-  useEffect(() => { setPlaying(false); setTime(0) }, [replay])
+  useEffect(() => { setPlaying(false); setTime(0) }, [replay.durationSeconds])
   useEffect(() => {
     if (!playing) return undefined
     let frame, previous = performance.now()
@@ -14,6 +14,14 @@ export default function ReplayPlayer({ replay, localVideo = null }) {
   const robots = replay.robots.filter(r => selected === 'all' || r.id === selected)
   const sx = x => 30 + x / replay.field.width * 540, sy = y => 570 - y / replay.field.height * 540
   const external = replay.source.videoUrl ? approvedVideo(replay.source.videoUrl) : null
+  const [recording, setRecording] = useState(false)
+  const observe = event => {
+    if (!recording || !onObserve) return
+    const p = new DOMPoint(event.clientX, event.clientY).matrixTransform(event.currentTarget.getScreenCTM().inverse())
+    if (p.x < 30 || p.x > 570 || p.y < 30 || p.y > 570) return
+    setPlaying(false)
+    onObserve({ t: Number(time.toFixed(3)), x: (p.x - 30) / 540 * replay.field.width, y: (570 - p.y) / 540 * replay.field.height })
+  }
   return <div>
     <Note tone={replay.source.kind === 'simulated' ? 'warn' : undefined}>{replayLabel(replay)}. Missing positions remain unknown. Interpolation is limited to gaps of one second.</Note>
     <p className="tiny dim">Season {replay.seasonId || 'unscoped'} · rules {replay.rulesVersion} · field definition {replay.gameDefinitionVersion} · {replay.field.width} × {replay.field.height} {replay.field.units}. Imported field geometry is not certified by this renderer.</p>
@@ -25,7 +33,8 @@ export default function ReplayPlayer({ replay, localVideo = null }) {
       <label><input type="checkbox" checked={trails} onChange={e => setTrails(e.target.checked)} /> Observed trails</label>
       <label><input type="checkbox" checked={heat} onChange={e => setHeat(e.target.checked)} /> Sample density</label>
     </div>
-    <svg viewBox="0 0 600 600" style={{ width: '100%', maxWidth: 520, display: 'block', margin: 'auto' }} role="img" aria-label="Replay coordinate frame with known robot positions">
+    {onObserve && <p><Btn aria-pressed={recording} onClick={() => { setPlaying(false); setRecording(r => !r) }}>{recording ? 'Finish placing positions' : 'Place a robot on the field'}</Btn><span className="tiny dim"> {recording ? 'Choose the robot below, set the replay time, then tap its observed location. Numeric entry is also available.' : 'Record a position with a tap.'}</span></p>}
+    <svg viewBox="0 0 600 600" style={{ width: '100%', maxWidth: 520, display: 'block', margin: 'auto', cursor: recording ? 'crosshair' : undefined }} role="img" aria-label="Replay coordinate frame with known robot positions" onClick={observe}>
       <rect x="30" y="30" width="540" height="540" fill="var(--bg)" stroke="currentColor" />
       {robots.map(robot => {
         const points = robot.positions.filter(p => p.x != null && p.t <= time), current = positionAt(robot.positions, time)
