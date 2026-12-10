@@ -28,7 +28,8 @@
     "test:replay-evidence": "node --test scripts/replay-evidence-test.js",
     "test:dominion": "node --test scripts/dominion-test.js && node scripts/dominion-http-test.js",
     "test:dominion:browser": "node scripts/dominion-browser-test.js",
-    "bench:dominion": "node --expose-gc scripts/dominion-benchmark.js"
+    "bench:dominion": "node --expose-gc scripts/dominion-benchmark.js",
+    "test:dominion:production": "node scripts/dominion-production-smoke.js"
   },
   "dependencies": {
     "react": "^18.3.1",

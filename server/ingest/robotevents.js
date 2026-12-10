@@ -259,6 +259,11 @@ export class RobotEvents {
 }
 
 export function rowFromRobotEvents(m) {
+  // Conflicting nonzero scores must not erase a previously imported official result.
+  // Reject this refresh so the caller retains its last-known-good archive.
+  if(m.scored===false && (m.alliances||[]).some(a=>Number.isFinite(a.score)&&a.score!==0))throw new Error('Official match score conflicts with its unscored flag; upstream reconciliation is required')
+  // Explicit unscored flags override zero placeholders.
+  const scored = typeof m.scored === 'boolean' ? m.scored : ['red','blue'].every(side => (m.alliances || []).some(a => a.color === side && Number.isFinite(a.score)))
   const row = {
     division: m.division?.name || 'Default',
     round: m.round,
@@ -266,7 +271,7 @@ export function rowFromRobotEvents(m) {
     matchnum: m.matchnum,
     field: m.field || null,
     scheduled: m.scheduled,
-    scored: m.scored ? 1 : (m.alliances || []).some((a) => a.score !== null) ? 1 : 0,
+    scored: scored ? 1 : 0,
     video: m.video || null,
     score_details: {}
   }
@@ -276,8 +281,8 @@ export function rowFromRobotEvents(m) {
     row[`${color}1`] = teams[0] || ''
     row[`${color}2`] = teams[1] || ''
     row[`${color}3`] = teams[2] || ''
-    row[`${color}_score`] = alliance.score
-    row[`${color}score`] = alliance.score
+    row[`${color}_score`] = scored && Number.isFinite(alliance.score) ? alliance.score : null
+    row[`${color}score`] = row[`${color}_score`]
     row.score_details[color] = { ...(alliance.score_details || {}), _participation: (alliance.teams || []).map(t => ({ team: t.team?.code || t.team?.name || '', surrogate: typeof t.surrogate === 'boolean' ? t.surrogate : null, disqualified: typeof t.disqualified === 'boolean' ? t.disqualified : null })) }
   }
   return row

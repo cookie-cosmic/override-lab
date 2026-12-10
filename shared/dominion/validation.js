@@ -15,7 +15,7 @@ export function evaluateForecasts(records) {
   const seeds=accepted.filter(r=>Number.isFinite(r.expectedSeed)&&Number.isInteger(r.actualSeed)&&r.actualSeed>0)
   const intervals=seeds.filter(r=>Array.isArray(r.interval)&&r.interval.length===2&&r.interval.every(Number.isFinite)&&r.interval[0]<=r.interval[1])
   const buckets=Array.from({length:10},(_,i)=>{const group=accepted.filter(r=>Math.min(9,Math.floor(r.probability*10))===i);return {from:i/10,to:(i+1)/10,n:group.length,predicted:group.length?mean(group.map(r=>r.probability)):null,observed:group.length?mean(group.map(r=>r.outcome)):null}})
-  return {n,rejected,brier,logLoss,baselineN:baseline.length,baselineBrier:baseline.length?mean(baseline.map(r=>(r.baselineProbability-r.outcome)**2)):null,buckets,
+  return {n,rejected,brier,logLoss,baselineN:baseline.length,pairedModelBrier:baseline.length?mean(baseline.map(r=>(r.probability-r.outcome)**2)):null,baselineBrier:baseline.length?mean(baseline.map(r=>(r.baselineProbability-r.outcome)**2)):null,buckets,
     seedMAE:seeds.length?mean(seeds.map(r=>Math.abs(r.expectedSeed-r.actualSeed))):null,intervalN:intervals.length,intervalCoverage:intervals.length?mean(intervals.map(r=>Number(r.actualSeed>=r.interval[0]&&r.actualSeed<=r.interval[1]))):null,
     claim:'Descriptive chronological metrics only; compare on the same event cohort before claiming improvement'}
 }

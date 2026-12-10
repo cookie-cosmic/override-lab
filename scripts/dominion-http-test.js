@@ -19,6 +19,19 @@ try{
   const r=await request('/api/events/SYNTHETIC/scenarios');assert.equal(r.status,200,JSON.stringify(r.body));snap=r.body
   assert.equal(snap.ready,true,JSON.stringify(snap.blockers));assert.equal(snap.teams.length,8);assert.equal(snap.base.length,8);assert.match(r.headers.get('cache-control'),/no-store/)
  })
+ await check('canonical official elimination imports preserve series and pending results without guessing draft seeds',async()=>{
+  const r=await request('/api/events/ELIM-FIXTURE/scenarios');assert.equal(r.status,200);assert.equal(r.body.ready,true,JSON.stringify(r.body.blockers))
+  const o=r.body.publishedEliminations;assert.deepEqual(o.rounds.map(r=>r.round),[6,3]);assert.equal(o.rounds[0].matches[0].completed,false);assert.equal(o.rounds[0].matches[0].redScore,null)
+  const only=await request('/api/events/ELIM-ONLY/scenarios');assert.equal(only.body.ready,false);assert.equal(only.body.publishedEliminations.rounds.length,2);assert.equal(only.body.division,'Default')
+  assert.equal(o.rounds[1].matches[0].instance,2);assert.equal(o.rounds[1].matches[0].redScore,43);assert.equal(o.seedsKnown,false);assert.ok(r.body.eliminationBlocker)
+  const brief=await request(`/api/events/ELIM-FIXTURE/alliance-context?match=${encodeURIComponent(o.rounds[0].matches[0].key)}`);assert.equal(brief.status,200)
+ })
+ await check('preserved evaluation captures are immutable and isolated to the authorized workspace',async()=>{
+  const r=await request('/api/workspace/dominion-checkpoints?event=REPLAY-FIXTURE');assert.equal(r.body.records.length,2)
+  const id=r.body.records[0].id,own=await request(`/api/workspace/dominion-checkpoints?event=REPLAY-FIXTURE&checkpoint=${id}`)
+  assert.ok(own.body.records[0].snapshot);assert.equal((await request(`/api/workspace/dominion-checkpoints?event=REPLAY-FIXTURE&checkpoint=${id}`,'dominion-fixture-3C')).body.records.length,0)
+  assert.equal((await request(`/api/workspace/dominion-checkpoints/${id}`,undefined,{snapshot:{}},'PATCH')).status,409)
+ })
  await check('modified workspace targets cannot pivot authorized sessions',async()=>{
   assert.equal((await request('/api/events/SYNTHETIC/scenarios?workspaceTeam=3C')).status,403)
   assert.equal((await request('/api/workspace/alliance-capabilities?team=3C')).status,403)

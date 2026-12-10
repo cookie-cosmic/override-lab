@@ -203,3 +203,52 @@ test('next alliance match uses actual elimination chronology instead of numeric 
  assert.ok(assessAlliance(context,[a,b]).conflicts.some(c=>c.type==='start'))
  assert.ok(assessAlliance(context,[a,b]).conflicts.some(c=>c.type==='resource'))
 })
+
+test('published eliminations preserve round chronology, series and scores without inventing seeds or champions',async()=>{
+ const {importOfficialEliminations}=await import('../shared/dominion/official.js')
+ const m={...matches[8],instance:2,round:5,completed:true,redScore:0,blueScore:0}
+ const official=importOfficialEliminations([m,{...m,key:'r16',round:6,completed:false},{...m,key:'qf',round:3},{...m,key:'unknown',round:9}])
+ assert.deepEqual(official.rounds.map(r=>r.round),[6,3,5,9]);assert.equal(official.rounds[0].matches[0].redScore,null)
+ assert.equal(official.rounds[2].matches[0].instance,2);assert.equal(official.rounds[2].matches[0].result,'tie')
+ assert.equal(official.seedsKnown,false);assert.ok(official.alliances.every(a=>a.seed===null));assert.equal(official.champion,undefined)
+ assert.match(official.rounds[3].label,/unverified/)
+ const invalid=importOfficialEliminations([m,m,{...m,key:'partial',red:['1A'],blue:[]}]);assert.equal(invalid.rounds[0].matches.length,2);assert.equal(invalid.warnings.length,2)
+})
+test('provider explicit unscored placeholders never become completed results, while scored zero ties remain official',async()=>{
+ const {rowFromRobotEvents}=await import('../server/ingest/robotevents.js')
+ const input={round:6,instance:2,matchnum:1,alliances:['red','blue'].map(color=>({color,score:0,teams:[]}))}
+ const pending=rowFromRobotEvents({...input,scored:false});assert.equal(pending.scored,0);assert.equal(pending.red_score,null);assert.equal(pending.blue_score,null)
+ assert.equal(rowFromRobotEvents({...input,scored:true}).red_score,0)
+ assert.throws(()=>rowFromRobotEvents({...input,scored:false,alliances:[{color:'red',score:42},{color:'blue',score:20}]}),/conflicts/)
+ assert.equal(rowFromRobotEvents({...input,alliances:[]}).scored,0)
+ assert.equal(rowFromRobotEvents({...input,alliances:[{color:'red',score:42},{color:'blue'}]}).red_score,null)
+})
+const capturedPair=()=>{
+ const a=fixtureConfig(),before={recordedAt:'2026-12-10T10:00:00Z',snapshot:{...a,sku:'SYNTHETIC',event:{seasonId:9001},division:'Default',stateHash:'before',ready:true,syncedAt:'2026-12-10T09:59:00Z'}}
+ const after=structuredClone(before);after.recordedAt='2026-12-10T12:00:00Z';after.snapshot.syncedAt='2026-12-10T11:59:00Z';after.snapshot.stateHash='after'
+ after.snapshot.matches=after.snapshot.matches.map(m=>m.completed?m:{...m,completed:true,redScore:25,blueScore:20})
+ return [before,after]
+}
+test('chronological replay scores held-out outcomes with same-cohort baselines and ignores every future rating',async()=>{
+ const {replayCheckpointPair}=await import('../shared/dominion/backtest.js'),[before,after]=capturedPair()
+ const a=await replayCheckpointPair(before,after,{trials:100,seed:42,target:4})
+ after.snapshot.profiles=Object.fromEntries(teams.map(t=>[t,{mean:99999,variation:0,uncertainty:0}]))
+ const b=await replayCheckpointPair(before,after,{trials:100,seed:42,target:4});assert.deepEqual(a,b)
+ assert.equal(a.matches.n,8);assert.equal(a.matches.baselineBrier,.25);assert.equal(a.targets.n,8);assert.ok(a.targets.seedMAE>=0);assert.equal(a.matches.n,a.cohort.uniqueMatches)
+ assert.equal(a.matches.pairedModelBrier,a.matches.brier);assert.equal(before.snapshot.matches.filter(m=>m.completed).length,8)
+})
+test('chronological replay rejects reverse captures, missing provenance, future sync, mismatched scope and invalid budgets',async()=>{
+ const {replayCheckpointPair}=await import('../shared/dominion/backtest.js'),[before,after]=capturedPair()
+ await assert.rejects(replayCheckpointPair(after,before),/earlier/)
+ await assert.rejects(replayCheckpointPair(before,{...after,snapshot:{...after.snapshot,sku:'OTHER'}}),/same event/)
+ await assert.rejects(replayCheckpointPair(before,{...after,snapshot:{...after.snapshot,syncedAt:null}}),/synchronization/)
+ await assert.rejects(replayCheckpointPair(before,{...after,snapshot:{...after.snapshot,syncedAt:'2026-12-10T12:00:01Z'}}),/synchronization/)
+ await assert.rejects(replayCheckpointPair(before,after,{trials:50000}),/budgets/)
+ await assert.rejects(replayCheckpointPair(before,{...after,snapshot:before.snapshot}),/No unchanged/)
+})
+test('chronological replay excludes changed participants and withholds incomplete final-seed metrics',async()=>{
+ const {replayCheckpointPair}=await import('../shared/dominion/backtest.js'),[before,after]=capturedPair()
+ after.snapshot.matches[8].red.reverse();after.snapshot.matches[9].completed=false
+ const out=await replayCheckpointPair(before,after,{trials:100})
+ assert.equal(out.matches.n,6);assert.equal(out.skipped.length,2);assert.equal(out.targets,null)
+})
