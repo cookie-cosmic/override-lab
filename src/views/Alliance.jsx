@@ -203,6 +203,7 @@ export default function Alliance({ sku }) {
   return (
     <div>
       <Card title="Alliance Strategy" subtitle={`${active.number} is pre-filled as your alliance participant`}>
+        {sku && <Btn size="sm" onClick={() => navigate(`match-day?event=${encodeURIComponent(sku)}&view=brief`)}>Partner Preparation · Alliance Briefing</Btn>}
         <div className="alliance-inputs">
           <div className="alliance-self">
             <span className="tiny dim">Your team</span>

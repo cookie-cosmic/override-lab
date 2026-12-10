@@ -9,6 +9,7 @@ import { playbook, evaluatePrediction } from '../strategy/playbook.js'
 import { RULES } from '../strategy/rules.js'
 import { GOALS, toSvg } from '../field/scoring.js'
 import './strategy-lab.css'
+import { navigate } from '../router.js'
 
 export default function StrategyLab({ query, sku }) {
   const initial = [...(query?.get('red') || ',').split(','), ...(query?.get('blue') || ',').split(',')].slice(0, 4)
@@ -86,6 +87,7 @@ export default function StrategyLab({ query, sku }) {
   const best = result?.finalists[0]
   return <div className="strategy-lab">
     <Card title="Strategy Lab" subtitle="Monte Carlo strategy research" right={<Badge tone="warn">hypothetical · experimental</Badge>}>
+      {sku && <Btn size="sm" onClick={() => navigate(`match-day?event=${encodeURIComponent(sku)}&view=brief${matchKey ? `&m=${encodeURIComponent(matchKey)}` : ''}`)}>Generate Alliance Briefing</Btn>}
       <Note>Compare alliance plans under uncertain capabilities. This research model uses approximate field zones and broad priors where scouting is missing. It has not been calibrated against real matches.</Note>
       <div className="brief-grid">
         <Field label="Tournament match"><select value={matchKey} onChange={e => selectMatch(e.target.value)}><option value="">Hypothetical matchup</option>{(event?.matches || []).map(m => <option key={m.key} value={m.key}>{m.roundLabel} {m.matchnum}{m.scored ? ' · completed' : ' · upcoming'}</option>)}</select></Field>

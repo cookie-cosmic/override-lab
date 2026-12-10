@@ -9,7 +9,7 @@ child.stderr.on('data',s=>logs+=s)
 const check = async (name, action) => { await action(); console.log('PASS '+name) }
 try {
   await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Fixture did not start: '+logs)),15000);child.stdout.on('data',s=>{logs+=s;if(String(s).includes('listening')){clearTimeout(timer);resolve()}});child.once('exit',()=>reject(Error(logs)))})
-  browser=await chromium.launch({channel:'msedge',headless:true})
+  browser=await chromium.launch({...(process.env.BROWSER_EXECUTABLE ? {executablePath:process.env.BROWSER_EXECUTABLE} : {channel:'msedge'}),headless:true})
   const page=await browser.newPage({viewport:{width:1365,height:1000}})
   page.setDefaultTimeout(15000)
   const errors=[], apiFailures=[]

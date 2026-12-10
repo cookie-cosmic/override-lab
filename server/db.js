@@ -278,7 +278,7 @@ export function upsertEventBundle(bundle, { replace = true } = {}) {
       ev.end_date || ev.end || null,
       [ev.loc_venue, ev.loc_city, ev.loc_region, ev.loc_country].filter(Boolean).join(', ') || null,
       JSON.stringify(bundle.divisions || []),
-      JSON.stringify({ ...ev, _provenance: bundle.source || ev._provenance || null }),
+      JSON.stringify({ ...ev, _provenance: bundle.source || ev._provenance || null, _intake: bundle.intake || ev._intake || null }),
       new Date().toISOString()
     )
 

@@ -1,3 +1,4 @@
+import { handleDominionWorkspace, DOMINION_PERMISSIONS } from './dominion-workspace.js'
 // HTTP routes for the access hierarchy and the private team workspace.
 import { all, get, run, getMatches } from './db.js'
 import { cachedHistory } from './history.js'
@@ -474,6 +475,7 @@ export async function handleWorkspace(req, res, url, parts, q, method, access) {
 
   if (seg[0] === 'all' && method === 'GET') {
     const data = bundle(team, q.get('event') || null)
+    for (const [collection, feature] of Object.entries(DOMINION_PERMISSIONS)) if (!hasFeature(access, feature)) delete data.collections[collection]
     if (!hasFeature(access, 'simulation')) {
       delete data.collections.strategies
       delete data.collections['strategy-observations']
@@ -492,6 +494,8 @@ export async function handleWorkspace(req, res, url, parts, q, method, access) {
   if (seg[0] === 'schedule' && seg[1] === 'conflicts' && method === 'GET') {
     return sendJson(res, 200, scheduleConflicts(team, q.get('sku') || null))
   }
+
+  if (await handleDominionWorkspace(req, res, seg, q, method, access, team)) return
 
   const collection = seg[0]
   if (!COLLECTIONS.includes(collection)) return sendJson(res, 404, { error: 'unknown workspace collection' })

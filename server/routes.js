@@ -1,3 +1,4 @@
+import { tournamentSnapshot } from './dominion.js'
 // HTTP API. Kept dependency-free: a plain dispatcher over a path segment list.
 import * as db from './db.js'
 import { buildEventIntelligence } from './event-intelligence.js'
@@ -854,6 +855,11 @@ async function dispatchApi(req, res, url) {
       return sendJson(res, 200, { event: ev })
     }
 
+    if ((sub === 'scenarios' || sub === 'alliance-context') && method === 'GET') {
+      const ownerTeam = workspaceTeam(access, q.get('workspaceTeam') || q.get('team'))
+      res.setHeader('cache-control', 'private, no-store')
+      return sendJson(res, 200, tournamentSnapshot(sku, ownerTeam, q.get('division')))
+    }
     if (sub === 'intelligence' && method === 'GET') {
       if (!db.getEvent(sku)) return sendJson(res, 404, { error: 'Open this event from Events first.' })
       const selectedTeam = access.kind === 'team' ? access.team : normalizeTeam(q.get('team'))

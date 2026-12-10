@@ -1105,6 +1105,8 @@ export function requiredFeature(method, parts) {
   if (parts[0] === 'ingest') return 'dataIngest'
   if (parts[0] !== 'events' || !parts[2]) return null
   const sub = parts[2]
+  if (sub === 'scenarios') return 'simulation'
+  if (sub === 'alliance-context') return 'matchIntelligence'
   if (sub === 'intelligence' && method === 'GET') return 'scouting'
   if (sub === 'opponent' && method === 'GET') return 'counters'
   if (sub === 'sim' && method === 'GET') return 'simulation'

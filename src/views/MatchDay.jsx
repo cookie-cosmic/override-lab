@@ -1,4 +1,4 @@
-import React from 'react'
+import React, {lazy,Suspense} from 'react'
 import AutoScouting from './AutoScouting.jsx'
 import { RefreshEvent } from './event-data.jsx'
 import { endpoints, useApi } from '../api.js'
@@ -9,7 +9,8 @@ import Overview from './Overview.jsx'
 import Matches from './Matches.jsx'
 import EventTable from './EventTable.jsx'
 import Stream from './Stream.jsx'
-import MatchBrief from './MatchBrief.jsx'
+const AllianceBriefing=lazy(()=>import('./AllianceBriefing.jsx'))
+const TournamentScenarios=lazy(()=>import('./TournamentScenarios.jsx'))
 import SchedulePanel from './SchedulePanel.jsx'
 import Operations from './Operations.jsx'
 import { Gate } from './AccessPanel.jsx'
@@ -22,6 +23,7 @@ const VIEWS = [
   { id: 'teams', label: 'Teams & scouting', feature: 'scouting' },
   { id: 'matches', label: 'Matches' },
   { id: 'rankings', label: 'Rankings' },
+  { id: 'scenarios', label: 'Scenarios', feature: 'simulation' },
   { id: 'skills', label: 'Skills' },
   { id: 'eliminations', label: 'Eliminations' },
   { id: 'brief', label: 'Briefing', feature: 'matchIntelligence' },
@@ -140,6 +142,7 @@ export default function MatchDay({ query, sku, activeTeam, go, eventName }) {
                 {view === 'teams' && <Gate feature="scouting"><AutoScouting sku={sku} team={activeTeam} /></Gate>}
                 {view === 'overview' && <Overview sku={sku} navigate={go} />}
                 {view === 'matches' && <Matches sku={sku} navigate={go} matchKey={matchKey} />}
+                {view === 'scenarios' && <Gate feature="simulation"><Suspense fallback={<p role="status">Loading tournament scenarios…</p>}><TournamentScenarios sku={sku} team={activeTeam}/></Suspense></Gate>}
                 {view === 'rankings' && <EventTable sku={sku} mode="rankings" navigate={go} />}
                 {view === 'skills' && <EventTable sku={sku} mode="skills" navigate={go} />}
                 {view === 'eliminations' && <EventTable sku={sku} mode="eliminations" navigate={go} />}
@@ -150,7 +153,7 @@ export default function MatchDay({ query, sku, activeTeam, go, eventName }) {
                 )}
                 {view === 'brief' && (
                   <Gate feature="matchIntelligence" title="Pre-match intelligence">
-                    <MatchBrief sku={sku} team={activeTeam} />
+                    <Suspense fallback={<p role="status">Loading alliance briefing…</p>}><AllianceBriefing sku={sku} team={activeTeam} matchKey={matchKey} /></Suspense>
                   </Gate>
                 )}
               </div>
@@ -245,6 +248,7 @@ function NextUp({ insight, upcoming, workspaceReady, sku, can, go, team }) {
             <Btn size="sm" onClick={() => go(`match-day?event=${encodeURIComponent(sku)}&tab=matches&view=${can('matchIntelligence') ? 'brief' : 'overview'}`)}>
               {can('matchIntelligence') ? 'Match briefing' : 'Match details'}
             </Btn>
+            {can('simulation') && <Btn size="sm" onClick={() => go(`match-day?event=${encodeURIComponent(sku)}&view=scenarios`)}>Tournament outlook</Btn>}
             <Btn size="sm" variant="ghost" onClick={() => go(`match-day?event=${encodeURIComponent(sku)}&tab=schedule`)}>Schedule</Btn>
           </div>
         </div>

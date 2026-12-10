@@ -108,6 +108,8 @@ export class RobotEvents {
           name: ev.name,
           program: ev.program?.code || 'VRC',
           season: ev.season?.name || null,
+        seasonId: ev.season?.id || null,
+        eventType: typeof ev.event_type === 'string' ? ev.event_type : ev.event_type?.name || null,
           start_date: ev.start,
           end_date: ev.end,
           loc_venue: ev.location?.venue,
@@ -140,7 +142,7 @@ export class RobotEvents {
     for (const d of divisionList) {
       if (matches.length >= maxMatches) break
       const pages = Math.max(1, Math.ceil((maxMatches - matches.length) / 250))
-      const rows = await this.paged(`/events/${id}/divisions/${d.id}/matches`, {}, pages).catch(() => [])
+      const rows = await this.paged(`/events/${id}/divisions/${d.id}/matches`, {}, pages)
       matches.push(...rows.map((m) => ({ ...m, division: m.division || { id: d.id, name: d.name } })))
       // A team only plays in one division, so there is nothing to read past that one.
       if (
@@ -179,7 +181,7 @@ export class RobotEvents {
 
     const [teams, rankings, skills, awards] = await Promise.all([
       this.paged(`/events/${id}/teams`, {}, 4).catch(() => []),
-      divId ? this.paged(`/events/${id}/divisions/${divId}/rankings`, {}, 4).catch(() => []) : [],
+      divId ? this.paged(`/events/${id}/divisions/${divId}/rankings`, {}, 4) : [],
       this.paged(`/events/${id}/skills`, {}, 8).catch(() => []),
       this.paged(`/events/${id}/awards`, {}, 4).catch(() => [])
     ])
@@ -211,6 +213,8 @@ export class RobotEvents {
         name: divName ? `${ev.name} — ${/division/i.test(divName) ? divName : `${divName} division`}` : ev.name,
         program: ev.program?.code || 'VRC',
         season: ev.season?.name || null,
+        seasonId: ev.season?.id || null,
+        eventType: typeof ev.event_type === 'string' ? ev.event_type : ev.event_type?.name || null,
         start_date: ev.start,
         end_date: ev.end,
         loc_venue: ev.location?.venue,
@@ -254,7 +258,7 @@ export class RobotEvents {
   }
 }
 
-function rowFromRobotEvents(m) {
+export function rowFromRobotEvents(m) {
   const row = {
     division: m.division?.name || 'Default',
     round: m.round,
@@ -274,7 +278,7 @@ function rowFromRobotEvents(m) {
     row[`${color}3`] = teams[2] || ''
     row[`${color}_score`] = alliance.score
     row[`${color}score`] = alliance.score
-    row.score_details[color] = alliance.score_details || {}
+    row.score_details[color] = { ...(alliance.score_details || {}), _participation: (alliance.teams || []).map(t => ({ team: t.team?.code || t.team?.name || '', surrogate: typeof t.surrogate === 'boolean' ? t.surrogate : null, disqualified: typeof t.disqualified === 'boolean' ? t.disqualified : null })) }
   }
   return row
 }

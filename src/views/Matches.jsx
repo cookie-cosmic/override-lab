@@ -127,6 +127,7 @@ export default function Matches({ sku, navigate, matchKey }) {
                       </td>
                       <td className="tiny dim nowrap">
                         <Btn size="sm" onClick={e => { e.stopPropagation(); navigate(strategyLink({ sku, match: m })) }}>Generate Strategy</Btn>
+                        <Btn size="sm" onClick={e => { e.stopPropagation(); navigate(`match-day?event=${encodeURIComponent(sku)}&view=brief&m=${encodeURIComponent(m.key)}`) }}>Alliance Briefing</Btn>
                         {m.media ? <Badge tone="green">▶</Badge> : null}
                         {m.tagged ? <Badge tone="amber">{m.tagged}</Badge> : null}
                       </td>
