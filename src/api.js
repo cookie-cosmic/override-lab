@@ -36,6 +36,9 @@ export function getSession() {
  */
 export function setSession(token, remember = true) {
   try {
+    if (!token || token !== getSession()) {
+      for (const key of Object.keys(localStorage)) if (key.startsWith('override-lab:dominion-encrypted:')) localStorage.removeItem(key)
+    }
     if (!token) {
       localStorage.removeItem(SESSION_KEY)
       sessionStorage.removeItem(SESSION_KEY)
@@ -148,24 +151,25 @@ export const endpoints = {
 }
 
 export function useApi(path, deps = []) {
-  const [state, setState] = useState({ path, data: null, error: null, loading: Boolean(path) })
+  const sessionScope = getSession()
+  const [state, setState] = useState({ path, sessionScope, data: null, error: null, loading: Boolean(path) })
   const [nonce, setNonce] = useState(0)
 
   useEffect(() => {
     if (!path) {
-      setState({ path, data: null, error: null, loading: false })
+      setState({ path, sessionScope, data: null, error: null, loading: false })
       return
     }
     let alive = true
-    setState((s) => ({ path, data: s.path === path ? s.data : null, loading: true, error: null }))
+    setState((s) => ({ path, sessionScope, data: s.path === path && s.sessionScope === sessionScope ? s.data : null, loading: true, error: null }))
     api(path)
-      .then((data) => alive && setState({ path, data, error: null, loading: false }))
-      .catch((error) => alive && setState({ path, data: null, error: error.message, loading: false }))
+      .then((data) => alive && setState({ path, sessionScope, data, error: null, loading: false }))
+      .catch((error) => alive && setState(s => ({ path, sessionScope, data: s.path === path && s.sessionScope === sessionScope ? s.data : null, error: error.message, loading: false })))
     return () => {
       alive = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, nonce, ...deps])
+  }, [path, sessionScope, nonce, ...deps])
 
   const reload = useCallback(() => setNonce((n) => n + 1), [])
 
@@ -187,7 +191,9 @@ export function useApi(path, deps = []) {
     }
   }, [path])
 
-  return { ...(state.path === path ? state : { data: null, error: null, loading: Boolean(path) }), reload }
+  const visible = state.path === path && state.sessionScope === sessionScope ? state : { data: null, error: null, loading: Boolean(path) }
+  const { sessionScope: _privateScope, ...view } = visible
+  return { ...view, reload }
 }
 
 export const fmt = (v, d = 1) => {
