@@ -1,0 +1,24 @@
+name: Dominion critical checks
+on:
+  pull_request:
+  push:
+    branches: [main, feature/project-dominion]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node --test scripts/strategy-test.js scripts/infinity-test.js scripts/scouting-isolation-test.js scripts/rules-intelligence-test.js scripts/replay-test.js scripts/recordings-test.js scripts/replay-evidence-test.js scripts/dominion-test.js
+      - run: npm run test:security
+      - run: node scripts/dominion-http-test.js
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:dominion:browser

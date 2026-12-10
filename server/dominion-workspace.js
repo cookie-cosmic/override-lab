@@ -1,13 +1,15 @@
+import { getSeason, listSeasons } from './season-registry.js'
 import { all, get, getEvent, getMatches } from './db.js'
 import { create, remove, restore } from './workspace.js'
 import { hasFeature, audit } from './access.js'
 import { readBody, sendJson } from './util.js'
 const body = async req => { const raw = await readBody(req); try { return raw ? JSON.parse(raw) : {} } catch { throw Object.assign(new Error('Invalid JSON body'), {status:400}) } }
 import { validateCapability, identifyAlliance, buildBriefing, shareableBriefing, validateReview } from '../shared/dominion/alliance.js'
+import { hypotheticalConfig } from '../shared/dominion/planning.js'
 import { validateCheckpoint } from '../shared/dominion/validation.js'
 import { validateConfig } from '../shared/dominion/engine.js'
 import { tournamentSnapshot, normalizeTournamentMatch } from './dominion.js'
-export const DOMINION_PERMISSIONS = { 'dominion-scenarios':'simulation', 'dominion-checkpoints':'simulation', 'dominion-drafts':'allianceStrategy', 'alliance-briefings':'matchIntelligence', 'alliance-capabilities':'matchIntelligence', 'alliance-reviews':'matchIntelligence' }
+export const DOMINION_PERMISSIONS = { 'dominion-scenarios':'simulation', 'dominion-hypothetical':'simulation', 'dominion-checkpoints':'simulation', 'dominion-drafts':'allianceStrategy', 'alliance-briefings':'matchIntelligence', 'alliance-capabilities':'matchIntelligence', 'alliance-reviews':'matchIntelligence' }
 const checked = fn => { try { return fn() } catch (e) { throw Object.assign(e, {status:400}) } }
 const parse = row => row ? {...JSON.parse(row.data),id:row.id,eventSku:row.event_sku,createdAt:row.created_at,updatedAt:row.updated_at} : null
 const owned = (team,id,collection) => parse(get('SELECT * FROM ws_records WHERE id=? AND team_number=? AND collection=? AND deleted_at IS NULL',id,team,collection))
@@ -37,12 +39,18 @@ export async function handleDominionWorkspace(req,res,seg,q,method,access,team) 
   if(JSON.stringify(b).length>200000)throw Object.assign(new Error('Dominion record exceeds size limit'),{status:400})
   const sku=String(b.eventSku || event || ''),ev=getEvent(sku)
   let raw={};try{raw=JSON.parse(ev?.raw||'{}')}catch{}
-  const seasonId=raw.seasonId==null ? null : String(raw.seasonId)
+  const canonicalSeason=getSeason(raw.seasonId) || listSeasons().find(s=>s.name===ev?.season)
+  const seasonId=canonicalSeason ? String(canonicalSeason.id) : null
   if(!ev || !seasonId || (season && season!==seasonId))throw Object.assign(new Error('Select an imported event with a matching canonical season identity'),{status:400})
   const prior=b.previousId ? owned(team,b.previousId,collection) : null
   if(b.previousId && (!prior || prior.eventSku!==sku || prior.seasonId!==seasonId))throw Object.assign(new Error('Previous revision not found in this workspace and event'),{status:404})
   let data={seasonId,eventSku:sku,previousId:prior?.id || null}
-  if(collection==='dominion-checkpoints'){
+  if(collection==='dominion-hypothetical'){
+    const snapshot=tournamentSnapshot(sku,team,b.division),p=b.parameters||{}
+    if(!snapshot.rules)throw Object.assign(new Error('No reviewed rules are available for this hypothetical format'),{status:400})
+    const config=checked(()=>hypotheticalConfig({...p,rules:snapshot.rules}))
+    data={...data,name:String(b.name||'Hypothetical tournament').trim().slice(0,80),mode:'hypothetical',rulesVersion:snapshot.rules.version,scheduleModelVersion:config.scheduleModelVersion,parameters:{teamPriors:p.teamPriors,team:config.team,rounds:p.rounds,seed:config.seed,trials:config.trials,target:config.target}}
+  } else if(collection==='dominion-checkpoints'){
     const snapshot=tournamentSnapshot(sku,team,b.division),capturedAt=new Date().toISOString()
     const existing=records(team,collection,sku,seasonId)
     const identical=existing.find(r=>r.stateHash===snapshot.stateHash)

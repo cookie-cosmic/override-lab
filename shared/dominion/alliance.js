@@ -78,7 +78,8 @@ export function buildBriefing(context, capabilities, plan = {}) {
   })
   const contingencies = []
   for (const p of assessment.profiles.filter(Boolean)) {
-    const backup = p.actions.find(a => a.backup)
+    const primary = assignments.find(a => a.team === p.team)?.action
+    const backup = p.actions.find(a => a.backup && a.id !== primary)
     if (backup) contingencies.push(`If ${p.team}'s primary action becomes unavailable, use its confirmed backup: ${backup.label}${backup.zone ? ` in ${backup.zone}` : ''}.`)
   }
   if (assessment.profiles.some(p => !p?.auto.confirmed)) contingencies.push('If a routine cannot be confirmed before queueing, agree a legal noninterfering start with the partner; no backup routine is assumed.')

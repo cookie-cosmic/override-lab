@@ -94,6 +94,8 @@ test('16-slot bracket grants byes, enforces series, tie limits and fixed officia
 test('season capability detection refuses silent prior-season fallback; novel declarative rules adapt',async()=>{
  assert.equal(tournamentRules({name:'Unknown Future'},'2028-12-01'),null)
  assert.equal(tournamentRules({name:'Override'},'2026-12-11').version,OVERRIDE_TOURNAMENT.version)
+ assert.equal(tournamentRules({name:'VEX V5 Robotics Competition 2026-2027: Override'},'2026-12-11').version,OVERRIDE_TOURNAMENT.version)
+ assert.equal(tournamentRules({name:'VEX V5 Robotics Competition 2027-2028: Unknown'},'2027-12-11'),null)
  assert.equal(tournamentRules({name:'Override'},'2028-01-01'),null)
  const rules={...OVERRIDE_TOURNAMENT,version:'synthetic-future-v1',reviewed:true,win:4,tie:2,awp:0}
  const season={id:999,gameDefinition:{seasonId:999,tournament:rules}}
@@ -160,4 +162,33 @@ test('chronological evaluation rejects future leakage and computes proper scorin
  const checkpoint=validateCheckpoint(snapshot,'2026-12-02');snapshot.matches[0].redScore=999
  assert.notEqual(checkpoint.snapshot.matches[0].redScore,999)
  assert.throws(()=>validateCheckpoint({...snapshot,syncedAt:'2026-12-03'},'2026-12-02'),/after capture/)
+})
+
+test('hypothetical schedules are explicitly generated, reproducible, balanced and use only supplied priors',async()=>{
+ const {hypotheticalConfig,SCHEDULE_MODEL_VERSION}=await import('../shared/dominion/planning.js')
+ const options={rules:OVERRIDE_TOURNAMENT,teamPriors:teams.map((team,i)=>({team,mean:20+i,uncertainty:3,variation:5})),rounds:6,seed:42,team:'1A',target:4,trials:100}
+ const a=hypotheticalConfig(options),b=hypotheticalConfig(options)
+ assert.deepEqual(a,b);assert.equal(a.hypothetical,true);assert.equal(a.scheduleModelVersion,SCHEDULE_MODEL_VERSION)
+ for(const t of teams)assert.equal(a.matches.filter(m=>[...m.red,...m.blue].includes(t)).length,6)
+ assert.ok(a.matches.every(m=>m.scheduled===null&&m.source==='hypothetical schedule'&&new Set([...m.red,...m.blue]).size===4))
+ assert.equal(new Set(a.matches.map(m=>m.key)).size,a.matches.length)
+ assert.ok((await simulateTournament(a)).evidence.includes('user-entered'))
+ assert.throws(()=>hypotheticalConfig({...options,teamPriors:options.teamPriors.slice(0,5)}),/groups of four/)
+ assert.throws(()=>hypotheticalConfig({...options,teamPriors:options.teamPriors.map((p,i)=>i?p:{...p,mean:undefined})}),/explicit nonnegative/)
+ assert.throws(()=>hypotheticalConfig({...options,rounds:21}),/1–20/)
+})
+test('conservative ranking-point bounds contain every enumerated outcome and make only supported proofs',async()=>{
+ const {rankingPointBounds}=await import('../shared/dominion/planning.js')
+ const c=fixtureConfig({matches:matches.slice(0,10)}),bound=rankingPointBounds(c)
+ for(const redA of [0,1,2])for(const redB of [0,1,2])for(let mask=0;mask<16;mask++){
+  const rows=new Map(c.base.map(s=>[s.team,{...s}]))
+  for(let i=0;i<2;i++){const result=i?redB:redA;applyOutcome(rows,c.matches[8+i],{redScore:result===0?10:result===1?20:30,blueScore:20,autoWinner:'tie',awp:{red:Boolean(mask&(1<<(2*i))),blue:Boolean(mask&(1<<(2*i+1)))}},c.rules)}
+  const seed=rankStandings(rows).find(t=>t.team==='1A').seed
+  assert.ok(seed>=bound.bestSeedLowerBound&&seed<=bound.worstSeedUpperBound)
+ }
+ const dominant=fixtureConfig({base:config.base.map(s=>({...s,wp:s.team==='1A'?100:0})),target:1})
+ assert.equal(rankingPointBounds(dominant).classification,'guaranteed under verified constraints')
+ assert.equal(rankingPointBounds({...dominant,base:dominant.base.map(s=>({...s,wp:s.team==='1A'?0:100}))}).classification,'ruled out under verified constraints')
+ const completed={...c,matches:c.matches.map(m=>({...m,completed:true})),officialOrder:[...teams]}
+ assert.equal(rankingPointBounds(completed).bestSeedLowerBound,1)
 })

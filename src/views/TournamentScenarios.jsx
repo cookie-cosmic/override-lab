@@ -7,6 +7,8 @@ import { navigate } from '../router.js'
 import { strategyLink } from '../strategy/links.js'
 import { saveOffline, readOffline } from '../dominion/offline.js'
 import './dominion.css'
+import HypotheticalTournament from './HypotheticalTournament.jsx'
+import {rankingPointBounds} from '../../shared/dominion/planning.js'
 const budgets={quick:1000,standard:10000,deep:50000}
 export default function TournamentScenarios({sku,team}) {
   const {access}=useAccess()
@@ -62,6 +64,7 @@ function ScenarioWorkspace({sku,team}) {
   },[snap?.stateHash,checkpointId])
   const scenario=result?.value.scenario,baseline=result?.value.baseline,own=scenario?.teams.find(t=>t.team===team),original=baseline?.teams.find(t=>t.team===team)
   const stale=result && (result.hash!==snap?.stateHash || result.configuration!==JSON.stringify(options()))
+  let bounds=null;try{if(snap?.ready)bounds=rankingPointBounds(config())}catch{}
   const pending=snap?.matches.filter(m=>!m.completed)||[]
   const updateOverride=(key,value)=>{setOverrides(o=>({...o,[key]:{...o[key],...value}}));setImportance(null)}
   if(!sku)return <Empty>Open a tournament to view its scenarios.</Empty>
@@ -95,6 +98,7 @@ function ScenarioWorkspace({sku,team}) {
       {error&&<Note tone="bad">{error}</Note>}{message&&<p role="status">{message}</p>}
       {stale&&<Note tone="warn">The displayed calculation uses an earlier event state or different settings. Rerun to compare current assumptions.</Note>}
     </Card>
+    {snap&&<Card title="Pre-tournament and hypothetical planning"><HypotheticalTournament sku={sku} team={team} snapshot={snap}/></Card>}
     {own&&<>
       <Card title={`Seed distribution · ${team}`} subtitle={`Median ${own.medianSeed} · most likely ${own.modalSeed} · model 90% interval ${own.interval.join('–')}`}>
         <div className="dominion-hist" role="img" aria-label={`Final seed probabilities for ${team}`}>{own.distribution.map((p,i)=><div key={i} className={i<target?'target':''} title={`Seed ${i+1}: ${pct(p,1)}`}><span style={{height:`${Math.max(2,p*180)}px`}}/><small>{i+1}</small></div>)}</div>
@@ -121,6 +125,7 @@ function ScenarioWorkspace({sku,team}) {
         {saved.records.map(s=><div className="row wrap" key={s.id}><span>{s.name}</span><Btn size="sm" onClick={()=>{stop();setCheckpointId(s.checkpointId||'');autoHash.current=null;setOverrides(Object.fromEntries((s.options.overrides||[]).filter(o=>pending.some(m=>m.key===o.key)).map(({key,...v})=>[key,v])));setAdjustments(s.options.adjustments||{});setSeed(s.options.seed);setTarget(s.options.target);setMessage(s.stateHash===snap.stateHash?'Scenario loaded. Rerun for comparison.':'Saved scenario belongs to an older event state. Completed-match overrides were removed; review before rerunning.')}}>Load scenario</Btn><Btn size="sm" variant="ghost" onClick={()=>saved.drop(s.id).catch(e=>setError(e.message))}>Delete scenario</Btn></div>)}
       </Card>
       <Card title="Target Seed Optimizer · Match importance and rooting guide" subtitle="Controlled forced-outcome comparisons with common random inputs">
+        {bounds&&<Note><strong>{bounds.classification}.</strong> Conservative final-seed envelope: {bounds.bestSeedLowerBound}–{bounds.worstSeedUpperBound}. Ranking-point range: {bounds.rankingPointRange.map(n=>fmt(n)).join('–')}. {bounds.proof}</Note>}
         <p className="small dim">Select up to 24 matches. Each compares the target probability after forcing red versus blue to win, with at most 1,000 trials per outcome. This measures standings influence separately from match difficulty. It does not prove minimum win requirements.</p>
         <details><summary>Matches to analyze</summary>{pending.map(m=><label key={m.key} className="inline-check"><input type="checkbox" checked={selectedMatches.includes(m.key)} onChange={e=>setSelectedMatches(s=>e.target.checked?[...s,m.key].slice(0,24):s.filter(k=>k!==m.key))}/>Q{m.matchnum} · {m.red.join('+')} vs {m.blue.join('+')}</label>)}</details>
         <Btn disabled={!snap.ready||!selectedMatches.length||Boolean(progress)} onClick={()=>run('importance')}>Analyze match importance</Btn>

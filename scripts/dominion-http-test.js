@@ -26,6 +26,17 @@ try{
  await check('future unsupported rules retain official schedule and standings without forecasts',async()=>{
   const r=await request('/api/events/FUTURE-FIXTURE/scenarios');assert.equal(r.status,200);assert.equal(r.body.ready,false);assert.equal(r.body.rules,null);assert.ok(r.body.matches.length);assert.ok(r.body.rankings.length)
  })
+ await check('legacy archives use an exact verified season-registry name without inventing an identifier',async()=>{
+  const r=await request('/api/workspace/alliance-capabilities?season=9001',undefined,{eventSku:'LEGACY-FIXTURE',capability:capability('1A')});assert.equal(r.status,200,JSON.stringify(r.body));assert.equal(r.body.record.seasonId,'9001')
+  assert.equal((await request('/api/workspace/alliance-capabilities?event=SYNTHETIC&season=9001')).body.records.length,0)
+ })
+ await check('hypothetical priors are validated, private and cannot be mistaken for official events',async()=>{
+  const parameters={teamPriors:['1A','2B','3C','4D'].map(team=>({team,mean:20,uncertainty:3,variation:5})),rounds:6,seed:42,target:2,trials:1000,team:'1A'}
+  const r=await request('/api/workspace/dominion-hypothetical?season=9001',undefined,{eventSku:'SYNTHETIC',name:'Synthetic hypothetical',parameters});assert.equal(r.status,200,JSON.stringify(r.body));assert.equal(r.body.record.mode,'hypothetical');assert.equal(r.body.record.scheduleModelVersion,'hypothetical-balanced-rounds-1')
+  assert.equal((await request('/api/workspace/dominion-hypothetical','dominion-fixture-3C')).body.records.length,0)
+  parameters.teamPriors[0].mean=null
+  assert.equal((await request('/api/workspace/dominion-hypothetical',undefined,{eventSku:'SYNTHETIC',parameters})).status,400)
+ })
  await check('historical checkpoint capture is private, immutable, deduplicated and excludes future corrections',async()=>{
   const first=await request('/api/workspace/dominion-checkpoints',undefined,{eventSku:'SYNTHETIC'});assert.equal(first.status,200,JSON.stringify(first.body))
   const again=await request('/api/workspace/dominion-checkpoints',undefined,{eventSku:'SYNTHETIC'});assert.equal(again.body.record.id,first.body.record.id);assert.equal(again.body.reused,true)

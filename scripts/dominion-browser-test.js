@@ -36,6 +36,19 @@ try{
   await page.getByRole('button',{name:'Run tournament scenarios',exact:true}).click()
   await page.getByRole('heading',{name:'Elimination Outlook · hypothetical championship path',exact:true}).waitFor()
  })
+ await check('hypothetical tournament mode uses explicit priors and keeps private saves separate from official data',async()=>{
+  await page.getByText('Create a hypothetical tournament or pre-tournament schedule analysis',{exact:true}).click()
+  await page.getByLabel('Hypothetical team priors (team | mean contribution | strength uncertainty | match variation; one per line)',{exact:true}).fill('1A | 20 | 3 | 5\n2B | 22 | 3 | 5\n3C | 24 | 3 | 5\n4D | 26 | 3 | 5')
+  await page.getByLabel('Hypothetical target seed',{exact:true}).fill('2')
+  await page.getByRole('button',{name:'Simulate hypothetical tournament',exact:true}).click()
+  await page.getByText('Hypothetical expected seed',{exact:true}).waitFor()
+  await page.getByLabel('Hypothetical scenario name',{exact:true}).fill('Synthetic pre-tournament assumptions')
+  await page.getByRole('button',{name:'Save hypothetical assumptions',exact:true}).click()
+  await page.getByText('Hypothetical assumptions saved privately, separately from official event scenarios.',{exact:true}).waitFor()
+  await page.getByRole('button',{name:'Load hypothetical · Synthetic pre-tournament assumptions',exact:true}).click()
+  assert.match(await page.getByLabel('Hypothetical team priors (team | mean contribution | strength uncertainty | match variation; one per line)',{exact:true}).inputValue(),/1A \| 20 \| 3 \| 5/)
+  await page.getByText('Create a hypothetical tournament or pre-tournament schedule analysis',{exact:true}).click()
+ })
  await check('event API outage preserves the last successful outlook and recovers on retry',async()=>{
   const pattern='**/api/events/SYNTHETIC/scenarios?**'
   await page.route(pattern,r=>r.abort('failed'))

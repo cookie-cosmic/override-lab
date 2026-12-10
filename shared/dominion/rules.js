@@ -21,7 +21,7 @@ export function tournamentRules(season, date) {
   // Future registry definitions can explicitly opt into this declarative ranking adapter.
   const configured = season?.gameDefinition?.tournament
   if (configured && season.gameDefinition.seasonId === season.id && configured.reviewed === true) return validateTournamentRules(configured)
-  const name = String(season?.name || '').replace(/^\d{4}[-–]\d{2,4}\s+/, '').trim().toLowerCase()
+  const name = String(season?.name || '').replace(/^VEX V5 Robotics Competition\s+\d{4}[-–]\d{4}:\s*/i, '').replace(/^\d{4}[-–]\d{2,4}\s+/, '').trim().toLowerCase()
   const at = Date.parse(date || '')
   if (name !== 'override' || !Number.isFinite(at) || at < Date.parse(OVERRIDE_TOURNAMENT.availableFrom) || at >= Date.parse(OVERRIDE_TOURNAMENT.availableUntil)) return null
   return OVERRIDE_TOURNAMENT

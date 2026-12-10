@@ -15,7 +15,7 @@ const server = http.createServer((req, res) => {
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
 let browser
 try {
-  browser = await chromium.launch({ channel: 'msedge', headless: true })
+  browser = await chromium.launch({ ...(process.env.BROWSER_EXECUTABLE ? { executablePath: process.env.BROWSER_EXECUTABLE } : { channel: 'msedge' }), headless: true })
   const page = await browser.newPage()
   const errors = [], lookups = [], lookupSeasons = [], replayWrites = []
   page.on('pageerror', error => errors.push(error.message))
