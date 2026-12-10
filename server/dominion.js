@@ -20,7 +20,8 @@ export function tournamentSnapshot(sku, team, division = null) {
   if (!event) throw Object.assign(new Error('Open this event from Events first'), { status: 404 })
   let raw = {}; try { raw = JSON.parse(event.raw || '{}') } catch {}
   const season = getSeason(raw.seasonId) || listSeasons().find(s => s.name === event.season) || null
-  const all = db.getMatches(sku), divisions = [...new Set(all.filter(m => m.round === 2).map(m => m.division))]
+  const all = db.getMatches(sku), qualificationDivisions = [...new Set(all.filter(m => m.round === 2).map(m => m.division))]
+  const divisions = qualificationDivisions.length ? qualificationDivisions : [...new Set(all.map(m => m.division))]
   const mine = divisions.filter(d => all.some(m => m.division === d && [...teamsOf(m).red,...teamsOf(m).blue].includes(team)))
   const selected = division || (mine.length === 1 ? mine[0] : divisions.length === 1 ? divisions[0] : null)
   const matches = all.filter(m => m.round === 2 && m.division === selected).map(normalizeTournamentMatch)

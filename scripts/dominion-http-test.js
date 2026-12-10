@@ -22,6 +22,7 @@ try{
  await check('canonical official elimination imports preserve series and pending results without guessing draft seeds',async()=>{
   const r=await request('/api/events/ELIM-FIXTURE/scenarios');assert.equal(r.status,200);assert.equal(r.body.ready,true,JSON.stringify(r.body.blockers))
   const o=r.body.publishedEliminations;assert.deepEqual(o.rounds.map(r=>r.round),[6,3]);assert.equal(o.rounds[0].matches[0].completed,false);assert.equal(o.rounds[0].matches[0].redScore,null)
+  const only=await request('/api/events/ELIM-ONLY/scenarios');assert.equal(only.body.ready,false);assert.equal(only.body.publishedEliminations.rounds.length,2);assert.equal(only.body.division,'Default')
   assert.equal(o.rounds[1].matches[0].instance,2);assert.equal(o.rounds[1].matches[0].redScore,43);assert.equal(o.seedsKnown,false);assert.ok(r.body.eliminationBlocker)
   const brief=await request(`/api/events/ELIM-FIXTURE/alliance-context?match=${encodeURIComponent(o.rounds[0].matches[0].key)}`);assert.equal(brief.status,200)
  })
