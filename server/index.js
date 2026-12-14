@@ -190,7 +190,9 @@ const server = http.createServer(async (req, res) => {
         let headers = {}
         let payload
         const capture = {
-          writeHead(code, values = {}) { status = code; headers = values },
+          setHeader(name, value) { headers[String(name).toLowerCase()] = value },
+          getHeader(name) { return headers[String(name).toLowerCase()] },
+          writeHead(code, values = {}) { status = code; headers = { ...headers, ...values } },
           end(value) { payload = value }
         }
         await handleApi(req, capture, url)
