@@ -22,6 +22,8 @@ const recordDetail = (r) => {
   return r.status || r.priority || r.result || r.outcome || r.note || '—'
 }
 
+import {SectionRail} from '../components/SectionLayout.jsx'
+
 export function OwnerViewTeam({ team }) {
   const { isOwner } = useAccess()
   const { data, error, loading, reload } = useApi(isOwner && team ? `/api/workspace/all?team=${encodeURIComponent(team)}` : null)
@@ -316,7 +318,7 @@ export default function Owner() {
       <header className="page-head">
         <div>
           <div className="eyebrow">Platform owner</div>
-          <h2>Owner Control Center</h2>
+          <h2>Access & audit</h2>
           <p className="small dim">Unrestricted administrative authority. Every action here is audited.</p>
         </div>
         <div className="row" style={{ gap: 6 }}>
@@ -347,7 +349,7 @@ export default function Owner() {
         </div>
       )}
 
-      <Card title="Sensitive confirmations" subtitle="destructive actions need a fresh authenticator code">
+      <details className="sensitive-confirmation"><summary>Confirm a sensitive administrative action</summary><Card title="Sensitive confirmations" subtitle="destructive actions need a fresh authenticator code">
         <Field label="Current authenticator code" hint="Required for deleting a chapter or rotating a platform-wide setting.">
           <input
             value={totp}
@@ -360,13 +362,8 @@ export default function Owner() {
         </Field>
       </Card>
 
-      <nav className="tabs" aria-label="Owner sections">
-        {TABS.map((t) => (
-          <button key={t.id} type="button" className={`tab ${tab === t.id ? 'active' : ''}`} onClick={() => setTab(t.id)}>
-            {t.label}
-          </button>
-        ))}
-      </nav>
+      </details>
+      <div className="admin-workspace"><SectionRail items={TABS} value={tab} onChange={setTab} label="Owner sections"/><div className="admin-content">
 
       {tab === 'chapters' && (
         <>
@@ -717,6 +714,7 @@ export default function Owner() {
         </Card>
         </>
       )}
+    </div></div>
     </div>
   )
 }

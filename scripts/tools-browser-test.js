@@ -80,6 +80,7 @@ try {
     await page.getByLabel('Blue team one',{exact:true}).fill('3C')
     await page.getByRole('button',{name:'Run simulation',exact:true}).click()
     await page.getByRole('heading',{name:'Estimated outcome',exact:true}).waitFor()
+    await page.screenshot({path:'qa/apex/after/match-simulation-result.png',animations:'disabled',fullPage:true})
     await page.getByLabel('Blue team one',{exact:true}).fill('1A')
     await page.getByRole('button',{name:'Run simulation',exact:true}).click()
     await page.getByText('A team cannot occupy more than one match position.',{exact:true}).waitFor()
@@ -90,42 +91,13 @@ try {
     await page.getByRole('heading',{name:'Compared strategies',exact:true}).waitFor({timeout:90000})
     await page.getByRole('button',{name:'Save privately',exact:true}).click()
     await page.getByText('Saved privately to your authorized team workspace.',{exact:true}).waitFor()
+    await page.screenshot({path:'qa/apex/after/montecarlo-result.png',animations:'disabled',fullPage:true})
   })
-  await check('practice log and legacy testing route remain available',async()=>{
-    await go('simulation?tab=practice')
-    await page.getByRole('heading',{name:'No testing sessions yet',exact:true}).waitFor()
-    await go('testing')
-    await page.getByRole('heading',{name:'No testing sessions yet',exact:true}).waitFor()
-    await page.getByRole('button',{name:'Log session',exact:true}).click()
-    await page.getByLabel('Trials',{exact:true}).fill('10')
-    await page.getByLabel('Successes',{exact:true}).fill('8')
-    await page.getByRole('button',{name:'Save session',exact:true}).click()
-    assert.equal(await page.locator('main').getByText('80%',{exact:false}).count()>0,true)
-  })
-  await check('replay field placement preserves time and saves real private records',async()=>{
-    await go('simulation?tab=replay')
-    await page.getByText('Start a manual observation',{exact:true}).click()
-    await page.getByLabel('Teams (red first, comma separated)',{exact:true}).fill('1A,2B,3C,4D')
-    await page.getByLabel('Observed match duration (seconds)',{exact:true}).fill('120')
-    await page.getByRole('button',{name:'Create empty observation',exact:true}).click()
-    const slider=page.getByRole('slider',{name:'Replay timeline',exact:true})
-    await slider.fill('12')
-    await page.getByRole('button',{name:'Place a robot on the field',exact:true}).click()
-    const frame=page.getByRole('img',{name:'Replay coordinate frame with known robot positions',exact:true})
-    await frame.click({position:{x:250,y:250}})
-    assert.equal(await slider.inputValue(),'12')
-    await page.getByText('Position recorded. Save a revision when finished.',{exact:true}).waitFor()
-    await page.getByRole('button',{name:'Save replay revision',exact:true}).click()
-    await page.getByText('Replay revision saved privately to your team workspace.',{exact:true}).waitFor()
-    const records=await page.evaluate(async()=>fetch('/api/workspace/replays?season=9001',{headers:{'x-ol-session':'tools-fixture-session'}}).then(r=>r.json()))
-    assert.equal(records.records[0].replay.robots[0].positions[0].t,12)
-  })
-  await check('team operations create and complete a task',async()=>{
-    await go('match-day?event=TOOL-FIXTURE&tab=operations')
-    await page.getByLabel('Task',{exact:true}).fill('Inspect intake fixture')
-    await page.getByLabel('Task',{exact:true}).locator('..').getByRole('button',{name:'Add',exact:true}).click()
-    await page.getByRole('checkbox',{name:/Inspect intake fixture/}).click()
-    await page.getByText(/Inspect intake fixture completed/).waitFor()
+  await check('excluded tools resolve to a retirement explanation',async()=>{
+    for(const route of ['simulation?tab=practice','testing','simulation?tab=replay','stream/TOOL-FIXTURE']){
+      await go(route)
+      await page.getByText('This interface has been retired from the competition workspace.',{exact:false}).waitFor()
+    }
   })
   await check('alliance estimates load teams automatically and save a plan',async()=>{
     await go('intelligence?event=TOOL-FIXTURE&tab=strategy')
@@ -149,17 +121,17 @@ try {
   })
   await check('loading feedback responds to reduced motion',async()=>{
     await page.route('**/intelligence?**',async route=>{await new Promise(r=>setTimeout(r,1500));await route.continue()})
-    await go('match-analysis?event=TOOL-FIXTURE')
+    await go('intelligence?event=TOOL-FIXTURE&tab=teams')
     await page.locator('.loading-orbit').waitFor()
     assert.notEqual(await page.locator('.loading-orbit i').first().evaluate(el=>getComputedStyle(el).animationName),'none')
     await page.emulateMedia({reducedMotion:'reduce'})
     assert.equal(await page.locator('.loading-orbit i').first().evaluate(el=>getComputedStyle(el).animationName),'none')
     await page.emulateMedia({reducedMotion:'no-preference'})
-    await page.getByRole('heading',{name:/Qualification 12/}).waitFor()
+    await page.getByRole('heading',{name:'Automatic scouting',exact:true}).waitFor()
     await page.unroute('**/intelligence?**')
   })
   await check('all event review and intelligence tabs render through the real API',async()=>{
-    for(const route of ['match-analysis?event=TOOL-FIXTURE','match-day?event=TOOL-FIXTURE&view=matches','match-day?event=TOOL-FIXTURE&view=rankings','match-day?event=TOOL-FIXTURE&view=skills','match-day?event=TOOL-FIXTURE&view=video','match-day?event=TOOL-FIXTURE&tab=operations','intelligence?event=TOOL-FIXTURE&tab=teams','intelligence?event=TOOL-FIXTURE&tab=notes','intelligence?event=TOOL-FIXTURE&tab=strategy','intelligence?event=TOOL-FIXTURE&tab=analytics','rules']){
+    for(const route of ['match-day?event=TOOL-FIXTURE&view=matches','match-day?event=TOOL-FIXTURE&view=rankings','match-day?event=TOOL-FIXTURE&view=skills','match-day?event=TOOL-FIXTURE&tab=operations','intelligence?event=TOOL-FIXTURE&tab=teams','intelligence?event=TOOL-FIXTURE&tab=notes','intelligence?event=TOOL-FIXTURE&tab=strategy','intelligence?event=TOOL-FIXTURE&tab=analytics','rules']){
       await go(route);await page.waitForTimeout(200)
       assert.equal(await page.getByRole('heading',{name:'This screen hit an error',exact:true}).count(),0,route)
     }

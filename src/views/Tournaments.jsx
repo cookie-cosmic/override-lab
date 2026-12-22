@@ -126,9 +126,9 @@ export default function Tournaments() {
   }, [season.data, discovery.data, favorites])
 
   return (
-    <div>
+    <div className="event-discovery-workspace">
       <Card
-        title="Tournament command centre"
+        title="Find competitions"
         subtitle={`${active?.seasonLabel || '2026-27 Override'} · ${active?.number || 'no team'}`}
         right={
           <Btn size="sm" variant="ghost" onClick={() => { setTab('season'); discovery.search(search) }}>

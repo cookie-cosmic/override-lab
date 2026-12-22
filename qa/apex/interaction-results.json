@@ -1,0 +1,19 @@
+{
+  "checks": [
+    "Team Lab keeps performance, season comparisons and history accessible",
+    "Pinned shortcuts synchronize Settings, Overview and keyboard Search",
+    "Search discovers events beyond the loaded archive through the existing endpoint",
+    "Match selection preserves identity and renders the original analysis",
+    "Owner-only data interfaces remain unavailable to team sessions",
+    "Mobile More drawer supports keyboard focus and Escape",
+    "Light appearance retains readable analytical surfaces"
+  ],
+  "errors": [],
+  "performance": {
+    "interaction": "pointer navigation across Events, Settings, Scout & Teams and Overview",
+    "samples": 119,
+    "medianFrameMs": 16.699999999999818,
+    "p95FrameMs": 17,
+    "longTasks": []
+  }
+}

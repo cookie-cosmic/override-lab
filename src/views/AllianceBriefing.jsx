@@ -8,6 +8,7 @@ import {saveOffline,readOffline} from '../dominion/offline.js'
 import {strategyLink} from '../strategy/links.js'
 import {navigate} from '../router.js'
 import './dominion.css'
+import SectionLayout from '../components/SectionLayout.jsx'
 const blankPlan=()=>({objective:'',signals:'',endgame:'',privateNotes:'',assignments:[]})
 const driverText=b=>[
   `${b.eventSku} · Match ${b.matchNumber} · ${b.alliance} · ${b.teams.join(' + ')}`,
@@ -56,7 +57,7 @@ function BriefingWorkspace({sku,team,initialMatch}) {
   const act=async fn=>{setError('');setBusy(true);try{await fn()}catch(e){setError(e.message)}finally{setBusy(false)}}
   const driver=briefing||offline?.value.briefing
   if(!sku||!team)return <Empty>Select a tournament and authorized team to prepare an alliance briefing.</Empty>
-  return <div className="dominion">
+  return <SectionLayout className="dominion alliance-workspace" label="Alliance workspace">
     <Card title="Alliance Negotiation Assistant" subtitle="Evidence-based pre-match coordination · private workspace" right={<Badge>Project Dominion</Badge>}>
       <Note>Use this briefing for permitted preparation before the match. Confirm responsibilities with your partner. No capability, routine or agreement is inferred from a final alliance score.</Note>
       {info.loading&&!snapshot&&<p role="status">Reading alliance schedule…</p>}
@@ -66,7 +67,7 @@ function BriefingWorkspace({sku,team,initialMatch}) {
       {snapshot&&<Field label="Alliance briefing match"><select value={activeKey} onChange={e=>setSelected(e.target.value)}><option value="">Choose your match</option>{matches.filter(m=>[...m.red,...m.blue].includes(team)).map(m=><option value={m.key} key={m.key}>{m.round===2?'Q':'Elimination '}{m.matchnum} · {m.completed?'completed':'scheduled'} · {m.red.join('+')} vs {m.blue.join('+')}</option>)}</select></Field>}
       {snapshot&&!context&&<Empty>{selected?'The selected match does not include your authorized team. Choose one of your published matches.':'No match for your team has been published. No partner has been guessed.'}</Empty>}
       {context&&<>
-        <Btn size="sm" variant="ghost" onClick={()=>setCompact(c=>!c)}>{compact?'Engineering view':'Driver view'}</Btn>
+        <Btn size="sm" variant="ghost" onClick={()=>setCompact(c=>!c)}>{compact?'Detailed coordination':'Driver view'}</Btn>
         <p>{context.side} alliance: <strong>{context.alliance.join(' + ')}</strong> · opponents: {context.opponents.join(' + ')}</p>
         <p className="tiny dim">Published schedule: {context.match.scheduled?new Date(context.match.scheduled).toLocaleString():'not available'} · official synchronization {snapshot.syncedAt||'unknown'}</p>
         <div className="row wrap"><Btn size="sm" onClick={()=>navigate(strategyLink({sku,match:context.match,side:context.side}))}>Evaluate in Strategy Lab</Btn><Btn size="sm" variant="ghost" onClick={()=>navigate(`match-day?event=${encodeURIComponent(sku)}&view=scenarios`)}>Tournament outlook</Btn></div>
@@ -74,6 +75,17 @@ function BriefingWorkspace({sku,team,initialMatch}) {
       {error&&<Note tone="bad">{error}</Note>}{message&&<p role="status">{message}</p>}{validationError&&<Note tone="warn">{validationError}. Reset or choose responsibilities from current confirmed evidence. <Btn size="sm" onClick={()=>setPlan(blankPlan())}>Reset plan</Btn></Note>}
       {[capabilities,saved,reviews].map((s,i)=>s.error?<Note key={i} tone="warn">Private workspace: {s.error}</Note>:null)}
     </Card>
+    {driver&&<Card title="Alliance Briefing Card" subtitle="Driver view · review before queueing">
+      <div className="dominion-driver"><h3>{driver.eventSku} · Match {driver.matchNumber} · {driver.alliance}</h3><strong>{driver.teams.join(' + ')}</strong><pre>{driverText(driver)}</pre></div>
+      {context&&briefing&&<>
+        <details><summary>Conversation opener and supporting evidence</summary><p>{briefing.opener}</p>{briefing.evidence.map(e=><p className="tiny dim" key={e.team}>{e.team} · {e.source} · {e.revision} · {e.at} · {e.reference||'no reference'}</p>)}</details>
+        <div className="row wrap"><Btn disabled={busy||Boolean(validationError)||!season} onClick={()=>act(async()=>{const record=await saved.add({matchKey:activeKey,plan,previousId});setSavedId(record.id);setPreviousId(record.id);setMessage('Briefing revision saved privately to the authorized team workspace.');await saveOffline(`${team}:${sku}:briefing`,{briefing:record.briefing,schedule:context.match})})}>Save private briefing</Btn><Btn onClick={()=>act(async()=>{await navigator.clipboard.writeText(driverText(briefing));setMessage('Driver briefing copied. Private notes and evidence references are excluded. No message has been sent.')})}>Copy driver briefing</Btn><Btn variant="ghost" onClick={()=>window.print()}>Print driver briefing</Btn></div>
+        <details><summary>Export explicitly approved coordination information</summary><p className="small dim">No fields are approved by default. Only confirmed responsibilities are included. The export creates a local file; it sends nothing and creates no public workspace link.</p>{SHARE_FIELDS.map(f=><label className="inline-check" key={f}><input type="checkbox" checked={approved.includes(f)} onChange={e=>setApproved(a=>e.target.checked?[...a,f]:a.filter(x=>x!==f))}/>{f}</label>)}<Btn disabled={busy||!savedId||!approved.length} onClick={()=>act(async()=>{
+          const out=await api(`/api/workspace/alliance-briefings/${savedId}/export`,{method:'POST',body:JSON.stringify({fields:approved})})
+          const url=URL.createObjectURL(new Blob([JSON.stringify(out.coordination,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=`alliance-coordination-${context.match.matchnum}.json`;a.click();URL.revokeObjectURL(url);setMessage('Approved coordination exported locally. Private scouting, estimates, notes and history are excluded.')
+        })}>Export approved coordination</Btn>{!savedId&&<p className="tiny dim">Save the current briefing revision before exporting.</p>}</details>
+      </>}
+    </Card>}
     {context&&!compact&&<>
       <Card title="Partner intelligence" subtitle="Public records and private capability evidence remain distinct">
         <div className="brief-grid">{context.alliance.map(number=>{
@@ -125,20 +137,9 @@ function BriefingWorkspace({sku,team,initialMatch}) {
         <p className="small dim">Confirming a plan does not change match probability automatically. Open Strategy Lab to test changed capability assumptions, then rerun tournament scenarios explicitly.</p>
       </Card>
     </>}
-    {driver&&<Card title="Alliance Briefing Card" subtitle="Driver view · review before queueing">
-      <div className="dominion-driver"><h3>{driver.eventSku} · Match {driver.matchNumber} · {driver.alliance}</h3><strong>{driver.teams.join(' + ')}</strong><pre>{driverText(driver)}</pre></div>
-      {context&&briefing&&<>
-        <details><summary>Conversation opener and engineering evidence</summary><p>{briefing.opener}</p>{briefing.evidence.map(e=><p className="tiny dim" key={e.team}>{e.team} · {e.source} · {e.revision} · {e.at} · {e.reference||'no reference'}</p>)}</details>
-        <div className="row wrap"><Btn disabled={busy||Boolean(validationError)||!season} onClick={()=>act(async()=>{const record=await saved.add({matchKey:activeKey,plan,previousId});setSavedId(record.id);setPreviousId(record.id);setMessage('Briefing revision saved privately to the authorized team workspace.');await saveOffline(`${team}:${sku}:briefing`,{briefing:record.briefing,schedule:context.match})})}>Save private briefing</Btn><Btn onClick={()=>act(async()=>{await navigator.clipboard.writeText(driverText(briefing));setMessage('Driver briefing copied. Private notes and evidence references are excluded. No message has been sent.')})}>Copy driver briefing</Btn><Btn variant="ghost" onClick={()=>window.print()}>Print driver briefing</Btn></div>
-        <details><summary>Export explicitly approved coordination information</summary><p className="small dim">No fields are approved by default. Only confirmed responsibilities are included. The export creates a local file; it sends nothing and creates no public workspace link.</p>{SHARE_FIELDS.map(f=><label className="inline-check" key={f}><input type="checkbox" checked={approved.includes(f)} onChange={e=>setApproved(a=>e.target.checked?[...a,f]:a.filter(x=>x!==f))}/>{f}</label>)}<Btn disabled={busy||!savedId||!approved.length} onClick={()=>act(async()=>{
-          const out=await api(`/api/workspace/alliance-briefings/${savedId}/export`,{method:'POST',body:JSON.stringify({fields:approved})})
-          const url=URL.createObjectURL(new Blob([JSON.stringify(out.coordination,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=`alliance-coordination-${context.match.matchnum}.json`;a.click();URL.revokeObjectURL(url);setMessage('Approved coordination exported locally. Private scouting, estimates, notes and history are excluded.')
-        })}>Export approved coordination</Btn>{!savedId&&<p className="tiny dim">Save the current briefing revision before exporting.</p>}</details>
-      </>}
-    </Card>}
     {context&&!compact&&<Card title="Saved private briefings and post-match review">
       {saved.records.filter(r=>r.matchKey===activeKey).map(r=><div key={r.id} className="row wrap"><span>Revision · {new Date(r.createdAt).toLocaleString()}</span><Btn size="sm" onClick={()=>{setPlan(r.plan);setPreviousId(r.id);setSavedId(r.id);setMessage('Saved plan loaded. Current evidence is used to re-check conflicts; save a new revision after changes.')}}>Load plan</Btn><Btn size="sm" variant="ghost" onClick={()=>act(async()=>{await saved.drop(r.id);if(savedId===r.id)setSavedId(null)})}>Delete briefing</Btn></div>)}
       {context.match.completed?<><p>Official result: Red {context.match.redScore} · Blue {context.match.blueScore}. A result does not establish whether partners followed the plan.</p><Field label="Reviewed post-match observation"><textarea value={review} maxLength="2000" onChange={e=>setReview(e.target.value)} placeholder="Describe observed actions, coordination, disruptions and evidence; avoid inferred intent."/></Field><Btn disabled={busy||!savedId||!review.trim()} onClick={()=>act(async()=>{await reviews.add({briefingId:savedId,review:{observation:review,source:'direct-scouting',at:new Date().toISOString()}});setReview('');setMessage('Factual review saved with provenance and the official result.')})}>Save reviewed observation</Btn>{reviews.records.filter(r=>r.review.matchKey===activeKey).map(r=><p key={r.id}>{r.review.observation}<span className="tiny dim"> · {r.review.source} · {r.review.at}</span></p>)}</>:<p className="small dim">Post-match review opens when official scores are published. Save the agreed plan before the match.</p>}
     </Card>}
-  </div>
+  </SectionLayout>
 }

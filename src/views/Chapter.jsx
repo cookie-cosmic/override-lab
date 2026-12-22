@@ -110,6 +110,7 @@ export default function Chapter({ query }) {
   const [tab, setTab] = useState(query?.get('tab') === 'codes' ? 'codes' : 'teams')
   const [unlock, setUnlock] = useState(null)
   const [requesting, setRequesting] = useState(null)
+  const [filter,setFilter] = useState('')
 
   const chapter = data?.chapter
   const teams = data?.teams || []
@@ -157,7 +158,7 @@ export default function Chapter({ query }) {
   if (error) return <div className="note bad">The chapter could not be loaded. Try again in a moment.</div>
 
   return (
-    <div>
+    <div className="chapter-workspace">
       <header className="chapter-head">
         <div>
           <h1>{chapter?.name || 'Chapter'}</h1>
@@ -208,8 +209,9 @@ export default function Chapter({ query }) {
 
       {tab === 'teams' && (
         <>
+          <div className="directory-toolbar"><label htmlFor="chapter-team-filter">Find a team</label><input id="chapter-team-filter" value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Team number or name"/><span>{teams.filter(team=>`${team.team} ${team.name||''}`.toLowerCase().includes(filter.toLowerCase())).length} teams shown</span></div>
           <div className="team-grid">
-            {teams.map((team, i) => (
+            {teams.filter(team=>`${team.team} ${team.name||''}`.toLowerCase().includes(filter.toLowerCase())).map((team, i) => (
               <TeamCard
                 key={team.team}
                 index={i}

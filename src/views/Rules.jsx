@@ -131,6 +131,8 @@ const RULES = [
 
 const CATEGORIES = ['All', ...new Set(RULES.map((r) => r.category))]
 
+import SectionLayout from '../components/SectionLayout.jsx'
+
 export default function Rules() {
   const { active } = useTeam()
   const { value: bookmarks, save: saveBookmarks } = useTeamStore('rule-bookmarks', { ids: [], recent: [] })
@@ -162,7 +164,7 @@ export default function Rules() {
   }
 
   return (
-    <div>
+    <SectionLayout label="Rules reference" className="rules-workspace">
       <Card title="Rules & Q&A" subtitle={`${SEASON} · ${VERSION}`}>
         <div className="toolbar">
           <input
@@ -198,8 +200,8 @@ export default function Rules() {
                   <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                     <a href={MANUAL} target="_blank" rel="noreferrer" className="tiny">Official manual ↗</a>
                     {r.affects && canOpenTool(r.affects) && (
-                      <button className="link tiny" onClick={() => navigate(r.affects === 'field' ? 'field' : 'autonomous')}>
-                        Used by the {r.affects === 'field' ? 'field simulator' : 'autonomous planner'} →
+                      <button className="link tiny" onClick={() => navigate(r.affects === 'field' ? 'simulation?tab=field' : 'simulation?tab=strategy')}>
+                        Used by the {r.affects === 'field' ? 'field simulator' : 'Strategy Lab'} →
                       </button>
                     )}
                     <span className="spacer" />
@@ -258,6 +260,6 @@ export default function Rules() {
           at an event.
         </p>
       </Card>
-    </div>
+    </SectionLayout>
   )
 }

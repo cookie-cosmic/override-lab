@@ -4,6 +4,7 @@ import { Badge, Btn, Card, Empty, Note, Stat, Table, Tabs } from '../components/
 import Icon from '../components/Icons.jsx'
 import CounterPage from './CounterPage.jsx'
 import { navigate } from '../router.js'
+import {SectionRail} from '../components/SectionLayout.jsx'
 import { fmt } from '../api.js'
 
 const RATINGS = [
@@ -188,16 +189,14 @@ export default function Scouting({ sku }) {
         </div>
       </div>
 
-      <Tabs
-        tabs={[
-          { id: 'overview', label: 'Overview', count: coverage.teams },
-          { id: 'scout', label: 'Match & pit scouting', count: notes.length },
-          { id: 'profiles', label: 'Team profiles' },
-          { id: 'opponents', label: 'Opponent analysis' }
-        ]}
-        active={tab}
-        onChange={setTab}
-      />
+      <div className="scouting-workspace">
+      <SectionRail label="Scouting workspace" value={tab} onChange={setTab} items={[
+        {id:'overview',label:'Coverage',note:coverage.teams+' teams observed'},
+        {id:'scout',label:'Observations',note:notes.length+' match and pit records'},
+        {id:'profiles',label:'Team profiles',note:'Reported strengths and limitations'},
+        {id:'opponents',label:'Opponent evidence',note:'Event-based counter analysis'}
+      ]}/>
+      <div className="scouting-workspace-content">
 
       {tab === 'overview' && (
         <>
@@ -443,6 +442,7 @@ export default function Scouting({ sku }) {
         )
       )}
 
+      </div></div>
       <Card title="Scouting coverage and privacy">
         <p className="small dim">
           Notes stay in this browser under {active.number}; switching teams shows only that team&apos;s notes. Nothing is

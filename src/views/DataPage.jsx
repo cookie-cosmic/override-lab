@@ -2,6 +2,8 @@ import React, { useState } from 'react'
 import { api, jdel, jpost, endpoints, useApi, fmt, dateTime } from '../api.js'
 import { Card, Stat, Badge, Table, Loading, ErrorBox, Note, Empty, Btn, Field, KV } from '../components/ui.jsx'
 
+import SectionLayout from '../components/SectionLayout.jsx'
+
 export default function DataPage({ sku, navigate }) {
   const { data: eventsData, reload: reloadEvents } = useApi(endpoints.events())
   const { data: summary, reload: reloadSummary } = useApi(sku ? endpoints.summary(sku) : null)
@@ -15,11 +17,6 @@ export default function DataPage({ sku, navigate }) {
   const [csvSku, setCsvSku] = useState('')
   const [csvName, setCsvName] = useState('')
   const [csv, setCsv] = useState('')
-
-  const [videoUrl, setVideoUrl] = useState('')
-  const [videoStart, setVideoStart] = useState('')
-  const [videoLabel, setVideoLabel] = useState('')
-  const [videoField, setVideoField] = useState('')
 
   const events = eventsData?.events || []
 
@@ -54,30 +51,6 @@ export default function DataPage({ sku, navigate }) {
     }
   }
 
-  const doAddVideo = async () => {
-    if (!sku) return
-    const out = await run('video', () =>
-      jpost(`/api/events/${encodeURIComponent(sku)}/videos`, {
-        url: videoUrl,
-        stream_start: videoStart ? new Date(videoStart).toISOString() : null,
-        label: videoLabel || null,
-        field: videoField || null
-      })
-    )
-    if (out) {
-      setVideoUrl('')
-      setVideoStart('')
-      setVideoLabel('')
-      setVideoField('')
-      reloadSummary()
-    }
-  }
-
-  const doAlign = async () => {
-    const out = await run('align', () => jpost(`/api/events/${encodeURIComponent(sku)}/align`, { offsets: {} }))
-    if (out) reloadSummary()
-  }
-
   const doDelete = async (target) => {
     if (!confirm(`Delete ${target} and everything derived from it?`)) return
     const out = await run('delete', () => jdel(`/api/events/${encodeURIComponent(target)}`))
@@ -88,10 +61,9 @@ export default function DataPage({ sku, navigate }) {
   }
 
   return (
-    <div>
+    <SectionLayout label="Archive administration" className="data-workspace">
       <div className="grid g4" style={{ marginBottom: 16 }}>
         <Stat label="Events in archive" value={events.length} />
-        <Stat label="Videos linked" value={summary?.quality?.videos ?? 0} sub={`${summary?.quality?.aligned ?? 0} matches aligned`} />
         <Stat label="Tagged timelines" value={summary?.quality?.tagged ?? 0} sub="matches with score events" />
         <Stat label="Counter rules" value={rules?.rules?.length ?? '—'} sub={`version ${rules?.version ?? '—'}`} />
       </div>
@@ -102,7 +74,7 @@ export default function DataPage({ sku, navigate }) {
         </div>
       )}
 
-      <div className="split">
+      <div className="apex-import-grid">
         <Card title="Ingest an event" subtitle="post-tournament: pull once, archive locally, never re-hit the rate limit">
           <div className="grid g2">
             <Field label="Event SKU" hint="current-season event, e.g. RE-VRC-26-1234">
@@ -119,7 +91,7 @@ export default function DataPage({ sku, navigate }) {
               {busy === 'ingest' ? 'Ingesting…' : 'Ingest'}
             </Btn>
             <span className="tiny dim">
-              RobotEvents returns autonomous / driver / penalty splits and per-match video links when the event has them — that unlocks
+              RobotEvents returns autonomous / driver / penalty splits when the event has them — that unlocks
               phase attribution, which the public archive cannot provide.
             </span>
           </div>
@@ -134,7 +106,7 @@ export default function DataPage({ sku, navigate }) {
               <input className="input" value={csvName} onChange={(e) => setCsvName(e.target.value)} placeholder="optional" />
             </Field>
           </div>
-          <Field label="CSV" hint="Paste the Match List export. Field assignments and scheduled times from TM are what make multi-field video alignment possible.">
+          <Field label="CSV" hint="Paste the Match List export. Field assignments and scheduled times are preserved from the official export.">
             <textarea value={csv} onChange={(e) => setCsv(e.target.value)} placeholder="Match,Field,Red1,Red2,Blue1,Blue2,Red Score,Blue Score,Scheduled" />
           </Field>
           <Btn onClick={doCsv} disabled={!csvSku.trim() || !csv || busy === 'csv'}>
@@ -143,49 +115,11 @@ export default function DataPage({ sku, navigate }) {
         </Card>
       </div>
 
-      <Card
-        title="Video sources"
-        subtitle={sku ? `for ${sku}` : 'select an event'}
-        right={
-          <Btn size="sm" onClick={doAlign} disabled={!sku || busy === 'align'}>
-            {busy === 'align' ? 'Aligning…' : 'Auto-align matches'}
-          </Btn>
-        }
-      >
-        <div className="grid g4">
-          <Field label="YouTube URL or id">
-            <input className="input" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="https://youtube.com/watch?v=…" />
-          </Field>
-          <Field label="Stream start (local)" hint="first frame time">
-            <input className="input" type="datetime-local" value={videoStart} onChange={(e) => setVideoStart(e.target.value)} />
-          </Field>
-          <Field label="Label">
-            <input className="input" value={videoLabel} onChange={(e) => setVideoLabel(e.target.value)} placeholder="Day 1 main field" />
-          </Field>
-          <Field label="Field (optional)" hint="match to a TM field name">
-            <input className="input" value={videoField} onChange={(e) => setVideoField(e.target.value)} placeholder="Google" />
-          </Field>
-        </div>
-        <Btn onClick={doAddVideo} disabled={!videoUrl || !sku || busy === 'video'}>
-          Add video
-        </Btn>
-
-        <div style={{ marginTop: 12 }}>
-          <Note>
-            Alignment is <span className="mono">seek = match start − stream start + manual offset</span>. Long gaps are breaks, and
-            breaks are exactly where that formula drifts — so every derived link carries a confidence score, and low-confidence links
-            say so on the match page.
-          </Note>
-        </div>
-
-        {sku && <VideoList sku={sku} onChange={reloadSummary} />}
-      </Card>
-
       <Card title="Archive" subtitle="events stored in the local SQLite archive">
         {!events.length ? (
           <Empty>No events yet.</Empty>
         ) : (
-          <Table head={['Event', 'Season', { label: 'Teams', cls: 'num' }, { label: 'Matches', cls: 'num' }, { label: 'Videos', cls: 'num' }, { label: '', cls: 'num' }]} wrap={false}>
+          <Table head={['Event', 'Season', { label: 'Teams', cls: 'num' }, { label: 'Matches', cls: 'num' }, { label: '', cls: 'num' }]} wrap={false}>
             {events.map((e) => (
               <tr key={e.sku}>
                 <td>
@@ -197,7 +131,6 @@ export default function DataPage({ sku, navigate }) {
                 <td className="small dim">{e.season || '—'}</td>
                 <td className="num">{e.team_count}</td>
                 <td className="num">{e.match_count}</td>
-                <td className="num">{e.video_count}</td>
                 <td className="num">
                   <Btn size="sm" variant="ghost" onClick={() => doDelete(e.sku)}>
                     delete
@@ -235,46 +168,11 @@ export default function DataPage({ sku, navigate }) {
         <div style={{ marginTop: 12 }}>
           <Note tone="warn">
             Public archives carry final scores only. Anything that requires a point-by-point timeline — in-game win probability, WPA,
-            cycle times — is marked unavailable rather than estimated, unless you tag it against video or ingest a source that ships
+            cycle times — is marked unavailable rather than estimated, unless a supported source supplies
             the breakdown. That gap is the honest boundary of this tool.
           </Note>
         </div>
       </Card>
-    </div>
-  )
-}
-
-function VideoList({ sku, onChange }) {
-  const { data, loading, reload } = useApi(endpoints.videos(sku))
-  const videos = data?.videos || []
-  if (loading && !data) return <Loading label="Loading videos…" />
-  if (!videos.length) return <div className="empty">No videos for this event yet.</div>
-  return (
-    <Table head={['Video', 'Stream start', 'Field', { label: '', cls: 'num' }]} wrap={false}>
-      {videos.map((v) => (
-        <tr key={v.id}>
-          <td>
-            <div>{v.label || v.youtube_id}</div>
-            <div className="tiny dim mono">{v.youtube_id}</div>
-          </td>
-          <td className="small dim">{dateTime(v.stream_start)}</td>
-          <td className="small dim">{v.field || '—'}</td>
-          <td className="num">
-            <Btn
-              size="sm"
-              variant="ghost"
-              onClick={async () => {
-                if (!confirm('Remove this video and its alignment?')) return
-                await jdel(`/api/video/${v.id}`)
-                reload()
-                onChange && onChange()
-              }}
-            >
-              remove
-            </Btn>
-          </td>
-        </tr>
-      ))}
-    </Table>
+    </SectionLayout>
   )
 }

@@ -34,20 +34,25 @@ export default function Matches({ sku, navigate, matchKey }) {
 
   if (!sku) return <Empty>No event selected.</Empty>
   if (loading && !data) return <Loading label="Loading matches…" />
-  if (error) return <ErrorBox error={error} onRetry={reload} />
+  if (error && !data) return <ErrorBox error={error} onRetry={reload} />
 
   const openTeam = (t) => navigate(`team/${sku}/${t}`)
-  const openMatch = (k) => navigate(`matches/${sku}?m=${encodeURIComponent(k)}`)
+  const openMatch = (k, source) => {
+    document.querySelectorAll('[data-match-transition]').forEach(node=>node.style.viewTransitionName='none')
+    if(source && !matchKey) source.style.viewTransitionName='active-match'
+    navigate(`matches/${sku}?m=${encodeURIComponent(k)}`)
+  }
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: matchKey ? 'minmax(0, 0.9fr) minmax(0, 1.35fr)' : '1fr', gap: 16 }}>
+    <div className={`match-review-workspace ${matchKey ? 'has-match' : ''}`}>
       <div>
+        {error&&<ErrorBox error={error} onRetry={reload}/>}
         <Card
           title="Match index"
           subtitle={`${filtered.length} shown`}
           right={
             <div className="row" style={{ gap: 6 }}>
-              <select value={round} onChange={(e) => setRound(e.target.value)} style={{ width: 130 }}>
+              <select aria-label="Match round" value={round} onChange={(e) => setRound(e.target.value)} style={{ width: 130 }}>
                 <option value="all">All rounds</option>
                 {rounds.map(([r, label]) => (
                   <option key={r} value={r}>
@@ -55,7 +60,7 @@ export default function Matches({ sku, navigate, matchKey }) {
                   </option>
                 ))}
               </select>
-              <input className="input" style={{ width: 110 }} placeholder="team…" value={q} onChange={(e) => setQ(e.target.value)} />
+              <input className="input" style={{ width: 110 }} placeholder="team…" aria-label="Filter matches by team" value={q} onChange={(e) => setQ(e.target.value)} />
               <label className="tiny muted row" style={{ gap: 4 }}>
                 <input type="checkbox" checked={onlyScored} onChange={(e) => setOnlyScored(e.target.checked)} /> scored
               </label>
@@ -86,7 +91,7 @@ export default function Matches({ sku, navigate, matchKey }) {
                 {filtered.slice(0, 400).map((m) => {
                   const active = m.key === matchKey
                   return (
-                    <tr key={m.key} onClick={() => openMatch(m.key)} style={active ? { background: 'rgba(75,141,255,0.08)' } : undefined}>
+                    <tr key={m.key} data-match-transition="" tabIndex={0} aria-label={`Open ${m.roundLabel} ${m.matchnum}`} onClick={e => openMatch(m.key,e.currentTarget)} onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openMatch(m.key,e.currentTarget)}}} style={{viewTransitionName:active?'none':undefined,background:active?'var(--blue-soft)':undefined}}>
                       <td className="nowrap">
                         <div className="mono" style={{ fontWeight: 600 }}>
                           {m.roundLabel === 'Qualification' ? 'Q' : m.roundLabel === 'Practice' ? 'P' : 'E'}
@@ -127,7 +132,6 @@ export default function Matches({ sku, navigate, matchKey }) {
                       <td className="tiny dim nowrap">
                         <Btn size="sm" onClick={e => { e.stopPropagation(); navigate(strategyLink({ sku, match: m })) }}>Generate Strategy</Btn>
                         <Btn size="sm" onClick={e => { e.stopPropagation(); navigate(`match-day?event=${encodeURIComponent(sku)}&view=brief&m=${encodeURIComponent(m.key)}`) }}>Alliance Briefing</Btn>
-                        {m.media ? <Badge tone="green">▶</Badge> : null}
                         {m.tagged ? <Badge tone="amber">{m.tagged}</Badge> : null}
                       </td>
                     </tr>
@@ -139,7 +143,7 @@ export default function Matches({ sku, navigate, matchKey }) {
         </Card>
       </div>
 
-      <div>
+      <div className="match-detail-surface" data-match-transition="" style={{viewTransitionName:matchKey?'active-match':'none'}}>
         {matchKey ? (
           <MatchPanel sku={sku} matchKey={matchKey} navigate={navigate} />
         ) : (

@@ -7,10 +7,11 @@ export default function SeasonRankings() {
   const [region, setRegion] = useState(''), [grade, setGrade] = useState('')
   const [page, setPage] = useState(0)
   if (loading && !data) return <Card title="Season archive rankings"><p role="status">Reading season archive…</p></Card>
-  if (error) return <Card title="Season archive rankings"><Note tone="warn">{error}</Note><Btn onClick={reload}>Retry rankings</Btn></Card>
+  if (error && !data) return <Card title="Season archive rankings"><Note tone="warn">{error}</Note><Btn onClick={reload}>Retry rankings</Btn></Card>
   if (!data) return null
   const rows = data.teams.filter(t => (!region || t.region === region) && (!grade || t.grade === grade))
-  return <Card title="Season archive rankings" subtitle={`${data.season.name} · ${data.modelVersion}`}>
+  return <Card className="season-ranking-workspace" title="Season archive rankings" subtitle={`${data.season.name} · ${data.modelVersion}`}>
+    {error&&<Note tone="warn">Refresh failed: {error} <Btn onClick={reload}>Retry rankings</Btn></Note>}
     <Note>{data.coverage}</Note>
     <div className="brief-grid"><Field label="Region"><select value={region} onChange={e => { setPage(0); setRegion(e.target.value) }}><option value="">All archived regions</option>{[...new Set(data.teams.map(t => t.region).filter(Boolean))].sort().map(r => <option key={r}>{r}</option>)}</select></Field><Field label="Grade"><select value={grade} onChange={e => { setPage(0); setGrade(e.target.value) }}><option value="">All recorded grades</option>{[...new Set(data.teams.map(t => t.grade).filter(Boolean))].sort().map(r => <option key={r}>{r}</option>)}</select></Field></div>
     <p className="tiny dim">{data.acceptedMatches} dated scored matches · {data.excludedMatches} excluded records · equal rounded ratings share an archive rank.</p>

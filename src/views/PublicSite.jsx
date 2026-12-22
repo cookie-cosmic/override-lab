@@ -48,7 +48,7 @@ export function PublicHeader({ view, children }) {
   return (
     <header className="public-header">
       <div className="public-header-inner">
-        <a className="public-brand" href={href('home')} aria-label="Override Lab home">
+        <a className="public-brand" href={href('home')} title="Override Lab home">
           <BrandMark size={34} />
           <span className="public-brand-text">
             <span className="public-wordmark">Override Lab</span>

@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { endpoints, setOwnerWorkspaceTeam, useApi } from './api.js'
+import { endpoints, getSession, setOwnerWorkspaceTeam, useApi } from './api.js'
 import Landing from './views/Landing.jsx'
 import Home from './views/Home.jsx'
 import MatchDay from './views/MatchDay.jsx'
@@ -10,6 +10,7 @@ import { Gate } from './views/AccessPanel.jsx'
 import Rules from './views/Rules.jsx'
 import Settings from './views/Settings.jsx'
 import DataPage from './views/DataPage.jsx'
+import EventsWorkspace from './views/EventsWorkspace.jsx'
 import Chapter from './views/Chapter.jsx'
 import Owner, { OwnerViewTeam } from './views/Owner.jsx'
 import PublicTeam from './views/PublicTeam.jsx'
@@ -40,6 +41,7 @@ const NAV = [
   { id: 'tournaments', label: 'Tournaments', icon: 'trophy' },
   { id: 'events', label: 'Events & Data', icon: 'calendar' }
 ]
+const SEARCH_SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'
 const SETTINGS = { id: 'settings', label: 'Settings & Access', icon: 'settings' }
 
 const TITLES = {
@@ -182,17 +184,26 @@ function Shell() {
   // The active-page indicator is one element that travels between destinations rather than a
   // background that blinks on and off.
   const navRef = useRef(null)
+  const motionSession=useRef(getSession())
+  const inputMode=useRef('pointer')
+  const runningTransition=useRef(null)
   const [ink, setInk] = useState({ top: 0, height: 0, show: false })
 
   useEffect(() => {
     const onHash = () => {
+      const sameSession=motionSession.current===getSession()
+      motionSession.current=getSession()
       const update = () => flushSync(() => setRoute(parseHash()))
-      if (document.startViewTransition && document.documentElement.dataset.motion !== 'reduced' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        try { const transition = document.startViewTransition(update); transition.finished.catch(() => {}); transition.ready.catch(() => {}); transition.updateCallbackDone.catch(() => {}) } catch { update() }
+      if (sameSession && inputMode.current!=='keyboard' && document.startViewTransition && document.documentElement.dataset.motion !== 'reduced' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        try { const transition = document.startViewTransition(update); runningTransition.current=transition; transition.finished.catch(() => {}); transition.ready.catch(() => {}); transition.updateCallbackDone.catch(() => {}) } catch { update() }
       } else update()
     }
+    const pointer=()=>{inputMode.current='pointer'}
+    const keyboard=()=>{inputMode.current='keyboard'}
     window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
+    window.addEventListener('pointerdown',pointer)
+    window.addEventListener('keydown',keyboard)
+    return () => {window.removeEventListener('hashchange',onHash);window.removeEventListener('pointerdown',pointer);window.removeEventListener('keydown',keyboard);runningTransition.current?.skipTransition()}
   }, [])
 
   useEffect(() => {
@@ -249,7 +260,12 @@ function Shell() {
     const map = LEGACY[rawView]
     if (map) {
       const target = map(route.segs[1] || sku, route.q, route.segs[2] || route.q.get('opp'))
-      if (target) window.location.replace(`#/${target}`)
+      if (target) {
+        const [pathname,query='']=target.split('?')
+        const next=new URLSearchParams(query)
+        if(route.q.get('season')&&!next.has('season'))next.set('season',route.q.get('season'))
+        window.location.replace(`#/${pathname}${next.size?'?'+next:''}`)
+      }
     }
   }, [rawView, known, sku, route.q, route.segs])
 
@@ -310,6 +326,20 @@ function Shell() {
     setInk({ top: linkBox.top - navBox.top, height: linkBox.height, show: true })
   }, [view, mode, collapsed, isChapter, isOwner, route.q.toString()])
 
+  useEffect(()=>{runningTransition.current?.skipTransition()},[access.kind,access.team])
+  useEffect(()=>{
+    if(!drawer)return
+    const previous=document.activeElement
+    const sidebar=document.querySelector('.sidebar')
+    const focusable=()=>[...sidebar.querySelectorAll('a[href],button,select,input')].filter(node=>!node.disabled&&node.getClientRects().length)
+    focusable()[0]?.focus()
+    const keys=event=>{
+      if(event.key==='Escape'){event.preventDefault();setDrawer(false)}
+      if(event.key==='Tab'){const nodes=focusable(),index=nodes.indexOf(document.activeElement);event.preventDefault();nodes[(index+(event.shiftKey?-1:1)+nodes.length)%nodes.length]?.focus()}
+    }
+    document.addEventListener('keydown',keys)
+    return()=>{document.removeEventListener('keydown',keys);previous?.focus?.()}
+  },[drawer])
   const setSidebar = () => {
     setCollapsed((v) => {
       const next = !v
@@ -421,6 +451,7 @@ function Shell() {
 
       <aside className="sidebar" aria-label="Primary">
         <div className="sidebar-top">
+          <button type="button" className="icon-btn mobile-only drawer-close" onClick={()=>setDrawer(false)} aria-label="Close navigation menu"><Icon name="close" size={18}/></button>
           <a className="brand" href="#/home" onClick={(e) => { e.preventDefault(); go('home') }}>
             <BrandMark size={32} />
             <span className="brand-text">
@@ -504,10 +535,10 @@ function Shell() {
 
           <div className="topbar-actions">
             <SeasonPicker onChange={changeSeason} />
-            <button type="button" className="search-trigger" onClick={() => setPalette(true)} aria-label="Search tools, teams and events">
+            <button type="button" className="search-trigger" onClick={() => setPalette(true)} title="Search tools, teams and events" aria-keyshortcuts="Control+k Meta+k">
               <Icon name="search" size={16} />
               <span>Search</span>
-              <kbd>⌘K</kbd>
+              <kbd aria-hidden="true">{SEARCH_SHORTCUT}</kbd>
             </button>
 
             {showEventPicker && (
@@ -545,11 +576,11 @@ function Shell() {
           {view === 'intelligence' && <Intelligence query={route.q} sku={sku} activeTeam={currentTeam} />}
           {view === 'simulation' && <Simulation query={route.q} sku={sku} />}
           {view === 'tournaments' && (sku ? <Gate feature="simulation"><Suspense fallback={<p role="status">Opening tournament intelligence…</p>}><TournamentScenarios sku={sku} team={currentTeam} /></Suspense></Gate> : <Empty>Choose an event to explore tournament outcomes. <Btn onClick={() => go('events')}>Browse events</Btn></Empty>)}
-          {view === 'events' && <><nav className="tabs" aria-label="Events and data sections">{[['discover','Events & results'],['rules','Rules & Q&A'],...(isOwner ? [['archive','Archive & imports']] : [])].map(([id,label]) => <button className={`tab ${(route.q.get('section') || 'discover') === id ? 'active' : ''}`} key={id} onClick={() => go(`events?${new URLSearchParams({...Object.fromEntries(route.q),section:id})}`)}>{label}</button>)}</nav>{route.q.get('section') === 'rules' ? <Rules/> : route.q.get('section') === 'archive' && isOwner ? <DataPage sku={sku} navigate={dataGo}/> : <MatchDay query={route.q} sku={eventParam} activeTeam={currentTeam} go={go} eventName={eventName}/>}</>}
+          {view === 'events' && <EventsWorkspace query={route.q} sku={sku} navigate={dataGo}/>}
           {view === 'kiosk' && <Kiosk sku={sku} team={currentTeam} go={go} />}
           {view === 'rules' && <Rules />}
           {view === 'settings' && <Settings query={route.q} />}
-          {view === 'data' && <DataPage sku={sku} navigate={dataGo} />}
+          {view === 'data' && (isOwner ? <DataPage sku={sku} navigate={dataGo} /> : <Empty>Archive administration requires an owner session.</Empty>)}
           {view === 'chapter' && <Chapter query={route.q} />}
           {view === 'owner' && <Owner />}
           {view === 'view' && <OwnerViewTeam team={route.segs[1]} />}

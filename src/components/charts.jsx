@@ -1,4 +1,5 @@
 import React from 'react'
+import {useChartViewport,useChartMotion} from './chart-motion.js'
 
 // Dependency-free SVG charts. Tailored to this app's needs rather than general purpose.
 
@@ -7,7 +8,7 @@ const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
 export function Line({
   series = [],
   height = 190,
-  width = 760,
+  width: maxWidth = 760,
   xDomain = null,
   yDomain = null,
   yTicks = null,
@@ -21,6 +22,8 @@ export function Line({
   onScrub = null,
   markers = []
 }) {
+  const [chartRoot,width]=useChartViewport(maxWidth,series.some(s=>s.points?.length))
+  useChartMotion(chartRoot,JSON.stringify({series,width,height,xDomain,yDomain}))
   const pad = { l: 46, r: 14, t: 12, b: 24 }
   const iw = width - pad.l - pad.r
   const ih = height - pad.t - pad.b
@@ -48,8 +51,8 @@ export function Line({
   }
 
   return (
-    <div>
-      <svg
+    <div ref={chartRoot} className="analytical-chart">
+      <svg role="img" aria-label={series.map(s=>s.label).filter(Boolean).join(' compared with ') || 'Published data series'}
         viewBox={`0 0 ${width} ${height}`}
         style={{ width: '100%', height: 'auto', display: 'block', cursor: onScrub ? 'crosshair' : 'default' }}
         onClick={scrub}
@@ -58,7 +61,7 @@ export function Line({
         {ticks.map((t, i) => (
           <g key={`y${i}`}>
             <line x1={pad.l} x2={width - pad.r} y1={sy(t)} y2={sy(t)} stroke="var(--line)" strokeDasharray="2 4" />
-            <text x={pad.l - 6} y={sy(t) + 3.5} fill="var(--dim)" fontSize="9.5" textAnchor="end" fontFamily="var(--mono)">
+            <text x={pad.l - 6} y={sy(t) + 3.5} fill="var(--dim)" data-axis-label="" fontSize="11" textAnchor="end" fontFamily="var(--mono)">
               {yFormat(t)}
             </text>
           </g>
@@ -119,7 +122,9 @@ export function Line({
   )
 }
 
-export function Bars({ bins = [], height = 140, width = 620, color = 'var(--blue)', valueKey = 'count', labelKey = 'from', labelEvery = 1 }) {
+export function Bars({ bins = [], height = 140, width: maxWidth = 620, color = 'var(--blue)', valueKey = 'count', labelKey = 'from', labelEvery = 1 }) {
+  const [chartRoot,width]=useChartViewport(maxWidth,Boolean(bins.length))
+  useChartMotion(chartRoot,JSON.stringify({bins,width,height}))
   if (!bins.length) return <div className="empty">No data</div>
   const pad = { l: 6, r: 6, t: 8, b: 18 }
   const iw = width - pad.l - pad.r
@@ -127,12 +132,12 @@ export function Bars({ bins = [], height = 140, width = 620, color = 'var(--blue
   const max = Math.max(...bins.map((b) => b[valueKey] || 0), 1)
   const bw = iw / bins.length
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} style={{ width: '100%', height: 'auto', display: 'block' }}>
+    <svg ref={chartRoot} role="img" aria-label="Distribution of computed outcomes" viewBox={`0 0 ${width} ${height}`} style={{ width: '100%', height: 'auto', display: 'block' }}>
       {bins.map((b, i) => {
         const h = ((b[valueKey] || 0) / max) * ih
         return (
           <g key={i}>
-            <rect x={pad.l + i * bw + 1} y={pad.t + ih - h} width={Math.max(1, bw - 2)} height={h} fill={color} opacity={0.75} rx="1.5" />
+            <rect data-chart-bar="" style={{transformOrigin:`${pad.l + i*bw}px ${pad.t+ih}px`}} x={pad.l + i * bw + 1} y={pad.t + ih - h} width={Math.max(1, bw - 2)} height={h} fill={color} opacity={0.75} rx="1.5" />
             {i % labelEvery === 0 && (
               <text x={pad.l + i * bw + bw / 2} y={height - 5} fill="var(--dim)" fontSize="9" textAnchor="middle" fontFamily="var(--mono)">
                 {b[labelKey]}
@@ -217,7 +222,7 @@ export function Heat({ teams = [], rows = [], onCell }) {
     const d = p - 0.5
     const alpha = Math.min(0.85, Math.abs(d) * 1.7 + 0.08)
     const color = d >= 0 ? `rgba(75,141,255,${alpha})` : `rgba(255,77,94,${alpha})`
-    return { background: color, color: '#eaf1fb' }
+    return { background: color, color: '#ffffff', textShadow: '0 1px 2px #0008' }
   }
   return (
     <div className="scroll-x">

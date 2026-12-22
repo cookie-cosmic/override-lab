@@ -17,7 +17,8 @@ export function routeForAccess(result) {
 
 function AuthShell({ title, subtitle, children, footnote }) {
   return (
-    <div className="auth-page">
+    <div className="auth-page apex-auth-page">
+      <aside className="auth-context"><BrandMark size={52}/><div className="eyebrow">Override Lab / Competition intelligence</div><h2>Your team.<br/>Your next move.</h2><p>Prepare with tournament results, scouting evidence and strategy tools in a workspace scoped to your team.</p><div className="auth-context-foot">Public results stay open. Private plans stay with your authorized workspace.</div></aside>
       <div className="auth-card">
         <div className="auth-brand">
           <BrandMark size={30} />

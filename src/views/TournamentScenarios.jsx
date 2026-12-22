@@ -8,6 +8,7 @@ import { strategyLink } from '../strategy/links.js'
 import { saveOffline, readOffline } from '../dominion/offline.js'
 import './dominion.css'
 import CheckpointEvaluation from './CheckpointEvaluation.jsx'
+import SectionLayout from '../components/SectionLayout.jsx'
 import HypotheticalTournament from './HypotheticalTournament.jsx'
 import {rankingPointBounds} from '../../shared/dominion/planning.js'
 const budgets={quick:1000,standard:10000,deep:50000}
@@ -69,7 +70,7 @@ function ScenarioWorkspace({sku,team}) {
   const pending=snap?.matches.filter(m=>!m.completed)||[]
   const updateOverride=(key,value)=>{setOverrides(o=>({...o,[key]:{...o[key],...value}}));setImportance(null)}
   if(!sku)return <Empty>Open a tournament to view its scenarios.</Empty>
-  return <div className="dominion"><nav className="apex-section-nav" aria-label="Tournament analysis sections">{[['Tournament Outlook','Outlook'],['What-If Lab','What-If'],['Target Seed Optimizer · Match importance and rooting guide','Match importance'],['Alliance Draft Room','Draft room'],['Evidence and confidence','Evidence']].map(([title,label]) => <a key={title} href={'#panel-' + title.toLowerCase().replace(/[^a-z0-9]+/g,'-')} onClick={e => {e.preventDefault();document.getElementById('panel-' + title.toLowerCase().replace(/[^a-z0-9]+/g,'-'))?.scrollIntoView({block:'start'})}}>{label}</a>)}</nav>
+  return <SectionLayout className="dominion tournament-workspace" label="Tournament workspace">
     <Card title="Tournament Outlook" subtitle="Project Dominion · event-wide scenarios" right={<Badge tone="warn">experimental model</Badge>}>
       <Note>Every trial completes one shared tournament. Published results remain fixed. Forecast intervals describe this model and its assumptions; more trials do not establish real-world accuracy.</Note>
       {data.loading&&!snap&&<p role="status">Reading official event state…</p>}
@@ -148,7 +149,7 @@ function ScenarioWorkspace({sku,team}) {
     </Card>}
     <CheckpointEvaluation checkpoints={checkpoints.data?.records||[]} sku={sku}/>
     <Card title="Evidence and confidence"><p className="small dim">{scenario?.evidence||'Awaiting a supported event snapshot.'}</p><p className="tiny dim">Model {scenario?.modelVersion||'dominion-opr-latent-1'} · rules {snap?.rules?.version||'unavailable'} · ranking column basis {snap?.rankingBasis||'unreconciled'} · {scenario?.trials?.toLocaleString()||0} trials · {scenario?.elapsedMs??'—'} ms. Autonomous result priors are uniform; AWP priors use pooled official ranking aggregates. Individual robot mechanisms and tactical compatibility are not inferred from scores. No historical accuracy claim is made.</p>{snap?.rules&&<a className="link" href={snap.rules.source} target="_blank" rel="noreferrer">Reviewed official tournament rules ↗</a>}</Card>
-  </div>
+  </SectionLayout>
 }
 
 function OfficialEliminations({official,sku,team}) {

@@ -376,6 +376,7 @@ export default function Field({ query }) {
         </div>
       </Card>
 
+      <details open className="field-editor-disclosure"><summary>Goal editor & match settings</summary>
       <Card
         className="field-editor"
         title={goal.label}
@@ -384,7 +385,7 @@ export default function Field({ query }) {
       >
         <p className="small dim">Choose a pin to place it in this goal. Cups between pins are added automatically.</p>
         <div className="pin-palette" aria-label="Add a pin">
-          {PIN_PRESETS.map(p => <button key={p.id} type="button" className="pin-choice" onClick={() => { setPinPreset(p.id); addPin(p.id) }} aria-label={`Add ${p.label.toLowerCase()} pin`}><span className="pin-preview" aria-hidden="true"><i style={{ background: COLOR_HEX[p.top] }} /><i style={{ background: COLOR_HEX[p.bottom] }} /></span><strong>{p.label}</strong><span className="tiny dim">+ Add pin</span></button>)}
+          {PIN_PRESETS.map(p => <button key={p.id} type="button" className="pin-choice" onClick={() => { setPinPreset(p.id); addPin(p.id) }} aria-label={`Add ${p.label.toLowerCase()} pin`}><span className="pin-preview" aria-hidden="true"><i style={{ background: COLOR_HEX[p.top] }} /><i style={{ background: COLOR_HEX[p.bottom] }} /></span><strong>Add {p.label.toLowerCase()} pin</strong></button>)}
         </div>
         <div className="field-controls"><Btn onClick={removeTop} disabled={!stack.length}>Remove last piece</Btn><span className="tiny dim">{stack.filter(n => n.type === 'pin').length} pins in this goal</span></div>
         <details className="tool-details"><summary>Edit stack & cups</summary>
@@ -490,6 +491,7 @@ export default function Field({ query }) {
         </details>
       </Card>
 
+      </details>
       <Card title="Live score" subtitle="updates with every placement">
         <div className="big-score">
           <span className="red">{result.red}</span>

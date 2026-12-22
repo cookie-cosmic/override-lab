@@ -5,6 +5,7 @@ import { peekTeam } from '../team/store.js'
 import { Badge, Btn, Card, Empty, ErrorBox, Loading, Stat, Table } from '../components/ui.jsx'
 import Icon from '../components/Icons.jsx'
 import { navigate } from '../router.js'
+import ToolFavorites from '../components/ToolFavorites.jsx'
 import { NextUp } from './MatchDay.jsx'
 import { useAccess } from '../access/AccessContext.jsx'
 import { useApi, fmt, jpost } from '../api.js'
@@ -177,6 +178,7 @@ export default function Dashboard({ query }) {
       </section>
 
       {sku && <NextUp insight={insight} workspaceReady={true} sku={sku} can={can} go={navigate} team={active.number} />}
+      <ToolFavorites event={sku} />
       <div className="dash-top">
         <section className={`next-event ${next ? '' : 'is-empty'}`}>
           <div className="eyebrow">Next registered tournament</div>

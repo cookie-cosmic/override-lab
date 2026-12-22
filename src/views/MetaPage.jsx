@@ -3,11 +3,13 @@ import { endpoints, useApi, fmt, pct, sign } from '../api.js'
 import { Card, Stat, Badge, Table, Loading, ErrorBox, TeamTag, Note, Empty, KV } from '../components/ui.jsx'
 import { Bars, Heat } from '../components/charts.jsx'
 
+import SectionLayout from '../components/SectionLayout.jsx'
+
 export default function MetaPage({ sku, navigate }) {
   const { data, loading, error, reload } = useApi(sku ? endpoints.meta(sku) : null)
   if (!sku) return <Empty>No event selected.</Empty>
   if (loading && !data) return <Loading label="Clustering the field…" />
-  if (error) return <ErrorBox error={error} onRetry={reload} />
+  if (error && !data) return <ErrorBox error={error} onRetry={reload} />
   if (!data) return null
 
   const cal = data.calibration || {}
@@ -15,7 +17,8 @@ export default function MetaPage({ sku, navigate }) {
   const openVs = (a, b) => navigate(`team/${sku}/${a}?vs=${encodeURIComponent(b)}`)
 
   return (
-    <div>
+    <SectionLayout label="Model analytics" className="analytics-workspace">
+      {error&&<ErrorBox error={error} onRetry={reload}/>}
       <div className="grid g4" style={{ marginBottom: 16 }}>
         <Stat label="Teams" value={data.counts.teams} sub={`${data.counts.matches} scored matches`} />
         <Stat label="Brier (LOO)" value={cal.brier ?? '—'} sub={cal.baselineBrier != null ? `baseline ${cal.baselineBrier}` : ''} />
@@ -105,6 +108,6 @@ export default function MetaPage({ sku, navigate }) {
           </Card>
         </div>
       )}
-    </div>
+    </SectionLayout>
   )
 }

@@ -1,0 +1,98 @@
+import {chromium} from '@playwright/test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+const browser=await chromium.launch({channel:'chrome'})
+const context=await browser.newContext({viewport:{width:1440,height:1000}})
+const page=await context.newPage()
+await page.addInitScript(()=>localStorage.setItem('override-lab:session','dominion-fixture-1A'))
+const base='http://127.0.0.1:4695/#/',checks=[],errors=[]
+page.on('pageerror',e=>errors.push(e.message))
+const go=async path=>{await page.goto(base+path+(path.includes('?')?'&':'?')+'event=SYNTHETIC&season=9001')}
+const check=async(name,fn)=>{await fn();checks.push(name);console.log('PASS '+name)}
+try{
+ await check('Team Lab keeps performance, season comparisons and history accessible',async()=>{
+  await go('intelligence?tab=lab')
+  await page.getByRole('heading',{name:'1A Fixture 1A',exact:false}).waitFor()
+  await page.getByRole('button',{name:'Match history',exact:true}).click()
+  await page.getByRole('heading',{name:'Match log',exact:true}).waitFor()
+  await page.getByRole('button',{name:'Season & comparisons',exact:true}).click()
+  await page.getByRole('heading',{name:'Team intelligence dossier',exact:true}).waitFor()
+  await page.getByRole('button',{name:'Compare',exact:true}).click()
+  await page.getByLabel('Teams to compare (comma separated)',{exact:true}).fill('1A,2B')
+  await page.getByRole('button',{name:'Compare teams',exact:true}).click()
+  await page.getByRole('button',{name:'Event performance',exact:true}).click()
+  await page.getByLabel('Opponent',{exact:true}).selectOption('3C')
+  await page.getByRole('heading',{name:'Matchup tool',exact:true}).waitFor()
+ })
+ await check('Pinned shortcuts synchronize Settings, Overview and keyboard Search',async()=>{
+  await go('settings?tab=preferences')
+  const pin=page.getByRole('button',{name:'Pin Tournament Outlook',exact:true})
+  await pin.click()
+  await go('home')
+  await page.getByRole('region',{name:'Favorite tools'}).locator('.favorite-open').filter({hasText:'Tournament Outlook'}).waitFor()
+  await page.keyboard.press('Control+k')
+  await page.getByRole('combobox',{name:'Search tools, teams and events'}).fill('Tournament Outlook')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Enter')
+  await page.getByRole('heading',{name:'Tournament Outlook',exact:true}).waitFor()
+  assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('override-lab:tool-frequency')).tournaments>=1))
+ })
+ await check('Search discovers events beyond the loaded archive through the existing endpoint',async()=>{
+  await page.route('**/api/season/events**',route=>route.fulfill({json:{upcoming:[{sku:'SYNTHETIC',name:'Synthetic remote discovery fixture'}],completed:[]}}))
+  await page.keyboard.press('Control+k')
+  await page.getByRole('combobox',{name:'Search tools, teams and events'}).fill('Remote fixture')
+  await page.getByRole('button',{name:/Search all season events/}).click()
+  await page.getByRole('button',{name:/Synthetic remote discovery fixture/}).waitFor()
+  await page.keyboard.press('Escape')
+  await page.unroute('**/api/season/events**')
+ })
+ await check('Match selection preserves identity and renders the original analysis',async()=>{
+  await go('match-day?view=matches')
+  await page.getByRole('row',{name:'Open Qualification 1',exact:true}).click()
+  await page.getByRole('heading',{name:'Match 1',exact:true}).waitFor()
+  assert.equal(await page.locator('.match-detail-surface').evaluate(el=>getComputedStyle(el).viewTransitionName),'active-match')
+  await page.screenshot({path:'qa/apex/after/match-detail-desktop.png',fullPage:true})
+ })
+ await check('Owner-only data interfaces remain unavailable to team sessions',async()=>{
+  await go('data')
+  await page.getByText('Archive administration requires an owner session.',{exact:true}).waitFor()
+  assert.equal(await page.getByRole('button',{name:'Ingest',exact:true}).count(),0)
+ })
+ await check('Mobile More drawer supports keyboard focus and Escape',async()=>{
+  await page.setViewportSize({width:390,height:844})
+  await go('home')
+  await page.getByRole('button',{name:'More',exact:true}).click()
+  await page.getByRole('button',{name:'Close navigation menu',exact:true}).waitFor()
+  await page.keyboard.press('Tab')
+  assert.equal(await page.evaluate(()=>Boolean(document.activeElement.closest('.sidebar'))),true)
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(350)
+  assert.equal(await page.locator('.drawer-open').count(),0)
+ })
+ await check('Light appearance retains readable analytical surfaces',async()=>{
+  await page.setViewportSize({width:1440,height:1000})
+  await go('settings?tab=preferences')
+  await page.getByRole('button',{name:'Light',exact:true}).click()
+  await go('match-day?view=matches')
+  assert.equal(await page.locator('html').getAttribute('data-theme'),'light')
+  await page.screenshot({path:'qa/apex/after/light-matchday.png',fullPage:true})
+ })
+ await go('settings?tab=preferences')
+ await page.getByRole('button',{name:'Dark',exact:true}).click()
+ await go('home')
+ await page.waitForTimeout(300)
+ const performance=await page.evaluate(async()=>{
+  const frames=[],tasks=[]
+  const observer=new PerformanceObserver(list=>tasks.push(...list.getEntries().map(e=>e.duration)))
+  observer.observe({type:'longtask',buffered:false})
+  let prior=performance.now()
+  await new Promise(resolve=>{const tick=time=>{frames.push(time-prior);prior=time;const destinations={15:'events',45:'settings',75:'intelligence',105:'home'};const destination=destinations[frames.length];if(destination)document.querySelector(`.sidebar a[href="#/${destination}"]`)?.click();if(frames.length<120)requestAnimationFrame(tick);else resolve()};requestAnimationFrame(tick)})
+  observer.disconnect()
+  const sorted=frames.slice(1).sort((a,b)=>a-b)
+  return {interaction:'pointer navigation across Events, Settings, Scout & Teams and Overview',samples:sorted.length,medianFrameMs:sorted[Math.floor(sorted.length/2)],p95FrameMs:sorted[Math.floor(sorted.length*.95)],longTasks:tasks}
+ })
+ fs.writeFileSync('qa/apex/interaction-results.json',JSON.stringify({checks,errors,performance},null,2))
+ assert.deepEqual(errors,[])
+ console.log(JSON.stringify({performance}))
+}finally{await browser.close()}

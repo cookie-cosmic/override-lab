@@ -8,9 +8,10 @@ export default function AutoScouting({ sku, team }) {
   const { data, loading, error, reload } = useEventIntelligence(sku, team)
   if (!sku) return <Empty><Btn onClick={() => navigate('events')}>Choose an event for automatic scouting</Btn></Empty>
   if (loading && !data) return <Loading label="Reading match results and season history for the event roster…" />
-  if (error) return <ErrorBox error={error} onRetry={reload} />
+  if (error && !data) return <ErrorBox error={error} onRetry={reload} />
   if (!data) return null
-  return <div>
+  return <div className="automatic-scouting-workspace">
+    {error&&<ErrorBox error={error} onRetry={reload}/>}
     <Card title="Automatic scouting" subtitle={team ? `Partner recommendations for ${team}` : 'Choose your team to rank potential partners'}>
       <RefreshEvent sku={sku} onRefresh={reload} />
       <p className="small dim">Updated {new Date(data.generatedAt).toLocaleTimeString()}</p>

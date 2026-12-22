@@ -129,7 +129,7 @@ try{
   await page.context().setOffline(true)
   assert.ok((await page.locator('.dominion-driver').innerText()).includes('Observed scoring'))
   await page.context().setOffline(false)
-  await page.getByRole('button',{name:'Engineering view',exact:true}).click()
+  await page.getByRole('button',{name:'Detailed coordination',exact:true}).click()
  })
  await check('selected completed match supports factual post-match review and private revision reload',async()=>{
   const select=page.getByLabel('Alliance briefing match',{exact:true})

@@ -11,6 +11,7 @@ import './styles-design.css'
 import './styles-dashboard.css'
 import './styles-tools.css'
 import './styles-apex.css'
+import './styles-apex-layouts.css'
 import { applyMotion, getMotion } from './motion.js'
 
 // Apply the stored theme and motion preference before the first paint so the app never flashes

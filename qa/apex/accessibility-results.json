@@ -1,0 +1,126 @@
+[
+  {
+    "route": "home",
+    "violations": []
+  },
+  {
+    "route": "match-day?view=matches",
+    "violations": []
+  },
+  {
+    "route": "intelligence?tab=notes",
+    "violations": []
+  },
+  {
+    "route": "intelligence?tab=lab",
+    "violations": []
+  },
+  {
+    "route": "simulation?tab=match",
+    "violations": []
+  },
+  {
+    "route": "tournaments",
+    "violations": []
+  },
+  {
+    "route": "match-day?view=brief",
+    "violations": []
+  },
+  {
+    "route": "settings",
+    "violations": []
+  },
+  {
+    "route": "events",
+    "violations": []
+  },
+  {
+    "route": "settings?tab=preferences",
+    "violations": []
+  },
+  {
+    "route": "settings?tab=data",
+    "violations": []
+  },
+  {
+    "route": "events?section=registry",
+    "violations": []
+  },
+  {
+    "route": "events?section=rules",
+    "violations": []
+  },
+  {
+    "route": "simulation?tab=field",
+    "violations": []
+  },
+  {
+    "route": "simulation?tab=strategy",
+    "violations": []
+  },
+  {
+    "route": "intelligence?tab=analytics",
+    "violations": []
+  },
+  {
+    "route": "intelligence?tab=strategy&opp=3C",
+    "violations": []
+  },
+  {
+    "route": "simulation?tab=alliance",
+    "violations": []
+  },
+  {
+    "route": "light/home",
+    "violations": []
+  },
+  {
+    "route": "light/match-day?view=matches",
+    "violations": []
+  },
+  {
+    "route": "light/intelligence?tab=lab",
+    "violations": []
+  },
+  {
+    "route": "light/simulation?tab=field",
+    "violations": []
+  },
+  {
+    "route": "light/simulation?tab=strategy",
+    "violations": []
+  },
+  {
+    "route": "light/tournaments",
+    "violations": []
+  },
+  {
+    "route": "light/settings?tab=preferences",
+    "violations": []
+  },
+  {
+    "route": "command-palette",
+    "violations": []
+  },
+  {
+    "route": "owner/owner",
+    "violations": []
+  },
+  {
+    "route": "owner/data",
+    "violations": []
+  },
+  {
+    "route": "public/home",
+    "violations": []
+  },
+  {
+    "route": "public/team-login",
+    "violations": []
+  },
+  {
+    "route": "public/chapter-login",
+    "violations": []
+  }
+]

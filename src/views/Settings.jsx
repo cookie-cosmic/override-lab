@@ -5,6 +5,8 @@ import { useTheme, THEMES } from '../theme.js'
 import { useMotion, MOTIONS } from '../motion.js'
 import { useAccess } from '../access/AccessContext.jsx'
 import { Badge, Btn, Card, Field, Note, Table } from '../components/ui.jsx'
+import ToolFavorites from '../components/ToolFavorites.jsx'
+import { SectionRail } from '../components/SectionLayout.jsx'
 import Icon from '../components/Icons.jsx'
 import { navigate } from '../router.js'
 import ApiKey from '../components/ApiKey.jsx'
@@ -13,10 +15,12 @@ import { AccessForm } from './AccessPanel.jsx'
 import { api, useApi } from '../api.js'
 
 const TABS = [
-  { id: 'access', label: 'Access' },
-  { id: 'preferences', label: 'Preferences' },
-  { id: 'data', label: 'Data' }
+  { id: 'access', label: 'Workspace & session', note: 'Accounts, access and team context' },
+  { id: 'preferences', label: 'Preferences', note: 'Appearance, shortcuts and reminders' },
+  { id: 'data', label: 'Data & privacy', note: 'Backups and browser storage' }
 ]
+
+const FEATURE_LABELS = {teamLab:'Team Lab',scouting:'Scouting',counters:'Opponent counters',allianceStrategy:'Alliance strategy',matchIntelligence:'Match intelligence',simulation:'Simulation',metaModel:'Advanced analytics',fieldSimulator:'Field simulator',overrideSim:'Override tactics',matchDay:'Match Day',notifications:'Reminders',reports:'Reports'}
 
 const fmtDate = (v) => (v ? new Date(v).toLocaleDateString() : '—')
 
@@ -35,7 +39,7 @@ function AccessTab() {
           </span>
           <span className="k">Team</span><span className="v mono">{access.team || '—'}</span>
           <span className="k">Chapter</span><span className="v">{access.chapterName || '—'}</span>
-          <span className="k">Features</span><span className="v">{isOwner ? 'all' : (access.features || []).join(', ') || 'none'}</span>
+          <span className="k">Features</span><span className="v">{isOwner ? 'All retained tools' : (access.features || []).filter(id=>FEATURE_LABELS[id]).map(id=>FEATURE_LABELS[id]).join(' · ') || 'None'}</span>
           <span className="k">Season</span><span className="v">{access.season?.name || '—'}</span>
           <span className="k">Access runs to</span><span className="v">{fmtDate(access.season?.end)}</span>
         </div>
@@ -158,6 +162,7 @@ function PreferencesTab() {
 
   return (
     <>
+      <ToolFavorites manage />
       <Card title="Appearance">
         <div className="setting">
           <div><strong>Colour theme</strong><p className="tiny dim">Applies everywhere, including the landing page.</p></div>
@@ -302,17 +307,13 @@ export default function Settings({ query }) {
   const [tab, setTab] = useState(initial)
 
   return (
-    <div>
-      <nav className="tabs" aria-label="Settings sections">
-        {TABS.map((t) => (
-          <button key={t.id} type="button" className={`tab ${tab === t.id ? 'active' : ''}`} onClick={() => setTab(t.id)}>
-            {t.label}
-          </button>
-        ))}
-      </nav>
+    <div className="settings-workspace">
+      <SectionRail items={TABS} value={tab} onChange={setTab} label="Settings sections" />
+      <div className="settings-content">
       {tab === 'access' && <AccessTab />}
       {tab === 'preferences' && <PreferencesTab />}
       {tab === 'data' && <DataTab />}
+      </div>
     </div>
   )
 }

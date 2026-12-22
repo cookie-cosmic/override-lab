@@ -4,6 +4,7 @@ import { useLookupHistory } from '../team/data.js'
 import { useTeamStore } from '../team/TeamContext.jsx'
 import { Badge, Btn, Card, Empty, Note, Stat, Table, Tabs } from '../components/ui.jsx'
 import Icon from '../components/Icons.jsx'
+import {SectionRail} from '../components/SectionLayout.jsx'
 import { navigate } from '../router.js'
 import { fmt, pct } from '../api.js'
 
@@ -201,7 +202,7 @@ export default function Alliance({ sku }) {
   }
 
   return (
-    <div>
+    <div className="alliance-workspace">
       <Card title="Alliance Strategy" subtitle={`${active.number} is pre-filled as your alliance participant`}>
         {sku && <Btn size="sm" onClick={() => navigate(`match-day?event=${encodeURIComponent(sku)}&view=brief`)}>Partner Preparation · Alliance Briefing</Btn>}
         <div className="alliance-inputs">
@@ -229,16 +230,16 @@ export default function Alliance({ sku }) {
 
       </Card>
 
-      <Tabs
-        tabs={[
+      <div className="alliance-analysis-workspace"><SectionRail label="Alliance analysis sections"
+        items={[
           { id: 'fit', label: 'Compatibility' },
           { id: 'predict', label: 'Match predictions' },
           { id: 'board', label: 'Selection board', count: board.items?.length },
           { id: 'method', label: 'Model & method' }
         ]}
-        active={tab}
+        value={tab}
         onChange={setTab}
-      />
+      /><div className="alliance-analysis-content">
 
       {tab === 'predict' && (
         <Card title="2v2 match prediction" subtitle="red alliance versus blue alliance, from recorded scores">
@@ -337,7 +338,7 @@ export default function Alliance({ sku }) {
             {result.blue.map((t) => `${t.team}: ${fmt(t.avgScore)} ± ${fmt(t.sd)}`).join(' · ')}
           </p>
           <div className="row" style={{ gap: 8 }}>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Save this scenario as…" maxLength={40} />
+            <input value={name} onChange={(e) => setName(e.target.value)} aria-label="Alliance scenario name" placeholder="Save this scenario as…" maxLength={40} />
             <Btn size="sm" onClick={saveScenario}>Save scenario</Btn>
           </div>
           <Note>
@@ -470,6 +471,7 @@ export default function Alliance({ sku }) {
           </div>
         </div>
       </Card>}
+      </div></div>
     </div>
   )
 }

@@ -10,6 +10,7 @@ const Field = lazy(() => import('./Field.jsx'))
 const MatchSim = lazy(() => import('./MatchSim.jsx'))
 
 import Alliance from './Alliance.jsx'
+import {SectionRail} from '../components/SectionLayout.jsx'
 const TABS = [
   { id: 'field', label: 'Field & Strategy', feature: 'fieldSimulator' },
   { id: 'match', label: 'Match Simulation', feature: 'simulation' },
@@ -38,7 +39,7 @@ export default function Simulation({ query, sku }) {
   }
 
   return (
-    <div>
+    <div className="strategy-studio-workspace">
       <nav className="tabs" aria-label="Simulation sections">
         {TABS.map((t) => (
           <button key={t.id} type="button" className={`tab ${tab === t.id ? 'active' : ''}`} onClick={() => pick(t.id)}>

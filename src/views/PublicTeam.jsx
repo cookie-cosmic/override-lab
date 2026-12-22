@@ -13,8 +13,8 @@ export default function PublicTeam({ team }) {
   const { data, error, loading } = useApi(team ? endpoints.history(team) : null)
 
   if (!team) return <Empty>Enter a team number to see its public record.</Empty>
-  if (loading) return <div className="skeleton-block" aria-busy="true">Reading {team}&apos;s public record…</div>
-  if (error) {
+  if (loading && !data) return <div className="skeleton-block" aria-busy="true">Reading {team}&apos;s public record…</div>
+  if (error && !data) {
     return (
       <>
       <Card title={`${team} · public statistics`}>
@@ -31,7 +31,7 @@ export default function PublicTeam({ team }) {
   }
 
   return (
-    <div>
+    <div className="public-profile-workspace">
       <header className="page-head">
         <div>
           <div className="eyebrow">Public statistics</div>
@@ -40,7 +40,7 @@ export default function PublicTeam({ team }) {
         </div>
         <Badge>public</Badge>
       </header>
-      <TeamDossier key={`${team}:${data.seasonId}`} team={team} />
+      {error&&<Note tone="warn">Refresh unavailable. The last loaded record remains visible. {error}</Note>}
       {data.stale && <Note tone="warn">Cached results · upstream data is unavailable. Last successful update: {data.fetchedAt ? new Date(data.fetchedAt).toLocaleString() : 'unknown'}.</Note>}
 
       <div className="stat-grid">
@@ -82,6 +82,7 @@ export default function PublicTeam({ team }) {
         </div>
       </Card>
 
+      <TeamDossier key={`${team}:${data.seasonId}`} team={team} />
       <Card title="Want the strategy tools?">
         <p className="small">
           Opponent counters, match intelligence, alliance strategy and simulation are available to approved team

@@ -44,6 +44,8 @@ const formString = (form) =>
     .map((g) => (g.won ? 'W' : g.tied ? 'T' : 'L'))
     .join('') || '—'
 
+import SectionLayout from '../components/SectionLayout.jsx'
+
 export default function CounterPage({ sku, opp, own, navigate }) {
   const { data: summary } = useApi(sku ? endpoints.summary(sku) : null)
   const { data, loading, error, reload } = useApi(opp ? endpoints.opponent(sku, opp, own) : null)
@@ -84,7 +86,7 @@ export default function CounterPage({ sku, opp, own, navigate }) {
       subtitle="deep sheet: what they do well, where they break, every counter that fires, and the plan"
       right={
         <div className="row no-print" style={{ gap: 6 }}>
-          <select value={own || ''} onChange={(e) => go(opp, e.target.value)} style={{ width: 150 }}>
+          <select aria-label="Your team for opponent comparison" value={own || ''} onChange={(e) => go(opp, e.target.value)} style={{ width: 150 }}>
             <option value="">my team (optional)</option>
             {teams.filter((t) => t !== opp).map((t) => (
               <option key={t} value={t}>
@@ -92,7 +94,7 @@ export default function CounterPage({ sku, opp, own, navigate }) {
               </option>
             ))}
           </select>
-          <select value={opp || ''} onChange={(e) => go(e.target.value, own)} style={{ width: 150 }}>
+          <select aria-label="Opponent to analyze" value={opp || ''} onChange={(e) => go(e.target.value, own)} style={{ width: 150 }}>
             <option value="">select opponent</option>
             {teams.map((t) => (
               <option key={t} value={t}>
@@ -162,7 +164,7 @@ export default function CounterPage({ sku, opp, own, navigate }) {
   }
 
   return (
-    <div>
+    <SectionLayout label="Opponent workspace" className="counter-workspace">
       {picker}
 
       {conceptual && (
@@ -472,6 +474,6 @@ export default function CounterPage({ sku, opp, own, navigate }) {
           {conceptual ? ' They need autonomous, driver, penalty or clutch data from this event.' : ''}
         </Note>
       )}
-    </div>
+    </SectionLayout>
   )
 }

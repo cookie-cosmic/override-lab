@@ -84,7 +84,8 @@ export default function MatchSim({ query, sku }) {
   )
 
   return (
-    <div>
+    <div className="match-sim-workbench">
+      <details className="simulation-input-panel" open><summary>Alliance inputs</summary>
       <Card title="Simulate a match" subtitle={sku ? 'prefilled from the selected tournament where possible' : 'any two alliances'}>
         <div className="brief-grid">
           {field(red, setRed, 'var(--red)')}
@@ -102,6 +103,8 @@ export default function MatchSim({ query, sku }) {
         {message && <Note tone="warn">{message}</Note>}
       </Card>
 
+      </details>
+      <div className="simulation-result-panel">
       {!result && <Empty>Enter teams with a scored season and run the simulation.</Empty>}
 
       {result && (
@@ -150,6 +153,7 @@ export default function MatchSim({ query, sku }) {
           </Card>
         </>
       )}
+      </div>
     </div>
   )
 }

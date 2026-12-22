@@ -74,92 +74,32 @@ export default function MatchDay({ query, sku, activeTeam, go, eventName }) {
         .sort((a, b) => Date.parse(a.start_date) - Date.parse(b.start_date))[0] || null
     : null
 
-  return (
-    <div>
-      <nav className="tabs" aria-label="Match Day sections">
-        {TABS.map((t) => (
-          <button key={t.id} type="button" className={`tab ${tab === t.id ? 'active' : ''}`} onClick={() => setTab(t.id)}>
-            {t.label}
-            {t.id !== 'matches' && !workspaceReady && <span className="lock-dot" aria-label="requires a team workspace"> ·</span>}
-          </button>
-        ))}
+
+  const selected = tab === 'schedule' ? 'schedule' : view
+  return <div className="matchday-workspace">
+    <NextUp insight={insight} upcoming={upcoming} workspaceReady={workspaceReady} sku={sku} can={can} go={go} team={activeTeam} />
+    {!sku ? <><Note>Choose a tournament to open its published schedule, standings and preparation tools.</Note><Tournaments /></> : <>
+      <header className="competition-context">
+        <div><div className="eyebrow">Selected competition</div><h2>{label || sku}</h2>
+        <div className="event-head-meta"><span className="mono">{sku}</span>{event?.start_date && <span>{dateLabel(event.start_date)}</span>}{event?.season && <span>{event.season}</span>}{event?.transient && <Badge tone="warn">unsaved session</Badge>}</div></div>
+        <div className="workspace-actions"><Btn size="sm" variant="ghost" onClick={()=>go('events')}>Change event</Btn><Btn size="sm" onClick={()=>go(`kiosk?event=${encodeURIComponent(sku)}`)}>Kiosk mode</Btn><RefreshEvent sku={sku} onRefresh={()=>window.dispatchEvent(new Event('focus'))}/></div>
+      </header>
+      <nav className="tabs competition-tabs" aria-label="Tournament sections">
+       {[...VIEWS,{id:'schedule',label:'Schedule planner'}].map(item=><button key={item.id} type="button" className={`tab ${selected===item.id?'active':''}`} aria-current={selected===item.id?'page':undefined} onClick={()=>item.id==='schedule'?setTab('schedule'):setView(item.id)}>{item.label}{item.feature&&!can(item.feature)&&<Icon name="lock" size={12}/>}</button>)}
       </nav>
-
-      {tab === 'matches' && (
-        <>
-          {(!sku || (insight?.available && insight.match)) && (
-            <NextUp insight={insight} upcoming={upcoming} workspaceReady={workspaceReady} sku={sku} can={can} go={go} team={activeTeam} />
-          )}
-          {!sku ? (
-            <>
-              <Note>Open a tournament to review its official results and plan its schedule. Briefing requires an approved team workspace.</Note>
-              <Tournaments />
-            </>
-          ) : (
-            <>
-              <section className="event-head">
-                <div>
-                  <div className="eyebrow">Tournament</div>
-                  <h2>{label || 'Selected tournament'}</h2>
-                  <div className="event-head-meta">
-                    {event?.start_date ? <span className="mono">{dateLabel(event.start_date)}</span> : null}
-                    <span className="mono dim">{sku}</span>
-                    {event?.season ? <span className="dim">{event.season}</span> : null}
-                    {event?.transient ? <Badge tone="warn">unsaved session</Badge> : null}
-                    {event?.match_count != null ? <span className="dim">{event.match_count} matches</span> : null}
-                    <a className="link tiny" href={`https://events.vex.com/robot-competitions/vex-robotics-competition/${encodeURIComponent(sku)}.html`} target="_blank" rel="noreferrer">
-                      Official event ↗
-                    </a>
-                  </div>
-                </div>
-                <div className="row" style={{ gap: 6 }}>
-                  <Btn size="sm" variant="ghost" onClick={() => go('events')}>All events</Btn>
-                  <Btn size="sm" onClick={() => go(`kiosk?event=${encodeURIComponent(sku)}`)}>Kiosk mode</Btn>
-                  <RefreshEvent sku={sku} onRefresh={() => window.dispatchEvent(new Event('focus'))} />
-                </div>
-              </section>
-
-              <nav className="tabs sub-tabs" aria-label="Tournament sections">
-                {VIEWS.map((v) => (
-                  <button
-                    key={v.id}
-                    type="button"
-                    className={`tab ${view === v.id ? 'active' : ''}`}
-                    onClick={() => setView(v.id)}
-                    title={!can(v.feature) && v.feature ? 'Requires an approved team workspace' : undefined}
-                  >
-                    {v.label}
-                    {v.feature && !can(v.feature) && <Icon name="lock" size={11} />}
-                  </button>
-                ))}
-              </nav>
-
-              <div className="content-body">
-                {view === 'teams' && <Gate feature="scouting"><AutoScouting sku={sku} team={activeTeam} /></Gate>}
-                {view === 'overview' && <Overview sku={sku} navigate={go} />}
-                {view === 'matches' && <Matches sku={sku} navigate={go} matchKey={matchKey} />}
-                {view === 'scenarios' && <Gate feature="simulation"><Suspense fallback={<p role="status">Loading tournament scenarios…</p>}><TournamentScenarios sku={sku} team={activeTeam}/></Suspense></Gate>}
-                {view === 'rankings' && <EventTable sku={sku} mode="rankings" navigate={go} />}
-                {view === 'skills' && <EventTable sku={sku} mode="skills" navigate={go} />}
-                {view === 'eliminations' && <EventTable sku={sku} mode="eliminations" navigate={go} />}
-                {view === 'brief' && (
-                  <Gate feature="matchIntelligence" title="Pre-match intelligence">
-                    <Suspense fallback={<p role="status">Loading alliance briefing…</p>}><AllianceBriefing sku={sku} team={activeTeam} matchKey={matchKey} /></Suspense>
-                  </Gate>
-                )}
-              </div>
-            </>
-          )}
-        </>
-      )}
-
-      {tab === 'schedule' && (
-        workspaceReady ? <SchedulePanel sku={sku} /> : (
-          <Empty>A team workspace is required for the tournament planner. Enter your team PIN from Home → access.</Empty>
-        )
-      )}
-    </div>
-  )
+      <div className="content-body">
+       {tab==='schedule' ? (workspaceReady?<SchedulePanel sku={sku}/>:<Empty>Open an approved team workspace to use the schedule planner.</Empty>):<>
+        {view==='teams'&&<Gate feature="scouting"><AutoScouting sku={sku} team={activeTeam}/></Gate>}
+        {view==='overview'&&<Overview sku={sku} navigate={go}/>}
+        {view==='matches'&&<Matches sku={sku} navigate={go} matchKey={matchKey}/>}
+        {view==='scenarios'&&<Gate feature="simulation"><Suspense fallback={<p role="status">Loading tournament scenarios…</p>}><TournamentScenarios sku={sku} team={activeTeam}/></Suspense></Gate>}
+        {['rankings','skills','eliminations'].includes(view)&&<EventTable sku={sku} mode={view} navigate={go}/>}
+        {view==='brief'&&<Gate feature="matchIntelligence" title="Pre-match intelligence"><Suspense fallback={<p role="status">Loading alliance briefing…</p>}><AllianceBriefing sku={sku} team={activeTeam} matchKey={matchKey}/></Suspense></Gate>}
+       </>}
+      </div>
+      <a className="competition-source" href={`https://events.vex.com/robot-competitions/vex-robotics-competition/${encodeURIComponent(sku)}.html`} target="_blank" rel="noreferrer">Open the official event record ↗</a>
+    </>}
+  </div>
 }
 
 const fmtWhen = (v) => {

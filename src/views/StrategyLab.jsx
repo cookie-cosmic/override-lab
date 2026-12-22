@@ -9,6 +9,7 @@ import { playbook, evaluatePrediction } from '../strategy/playbook.js'
 import { RULES } from '../strategy/rules.js'
 import { GOALS, toSvg } from '../field/scoring.js'
 import './strategy-lab.css'
+import SectionLayout from '../components/SectionLayout.jsx'
 import { navigate } from '../router.js'
 
 export default function StrategyLab({ query, sku }) {
@@ -85,7 +86,7 @@ export default function StrategyLab({ query, sku }) {
     } catch (e) { setError(e.message) } finally { setSaving(false) }
   }
   const best = result?.finalists[0]
-  return <div className="strategy-lab">
+  return <SectionLayout className="strategy-lab" label="Strategy workspace">
     <Card title="Strategy Lab" subtitle="Monte Carlo strategy research" right={<Badge tone="warn">hypothetical · experimental</Badge>}>
       {sku && <Btn size="sm" onClick={() => navigate(`match-day?event=${encodeURIComponent(sku)}&view=brief${matchKey ? `&m=${encodeURIComponent(matchKey)}` : ''}`)}>Generate Alliance Briefing</Btn>}
       <Note>Compare alliance plans under uncertain capabilities. This research model uses approximate field zones and broad priors where scouting is missing. It has not been calibrated against real matches.</Note>
@@ -97,7 +98,7 @@ export default function StrategyLab({ query, sku }) {
         <h3 style={{ color: `var(--${alliance})` }}>{alliance === 'red' ? 'Red' : 'Blue'} alliance</h3>
         {[0, 1].map(slot => { const i = a * 2 + slot; return <TeamNumberInput key={i} label={`${alliance} team ${slot + 1}`} value={teams[i]} onChange={n => changeTeam(i, n)} onCommit={load} loading={loading[teams[i]]} error={errors[teams[i]]} suggestions={roster} /> })}
       </div>)}</div>
-      <details><summary>Capabilities and quick scouting <button type="button" title="Public alliance scores are displayed for context only. Individual cycle times and success rates need observations; otherwise the model uses explicit priors." aria-label="About capability evidence">?</button></summary>
+      <details><summary>Capabilities and quick scouting</summary><p className="tiny dim">Public alliance scores provide context. Individual cycle times and success rates require observations. Otherwise the model uses its stated priors.</p>
         {profiles.filter(p => p.team).map(p => <div key={p.team} className="strategy-profile">
           <strong>{p.team}</strong> <Badge tone="warn">{p.confidence} confidence</Badge>
           <span className="tiny dim"> Public record: {records[p.team] ? `${records[p.team].matches || 0} matches` : 'not loaded'} · revision {p.revision}</span>
@@ -159,5 +160,5 @@ export default function StrategyLab({ query, sku }) {
       {!history.records.length && <p className="dim">No saved runs for this event.</p>}
       {history.records.map(saved => { const actual = event?.matches?.find(m => m.key === saved.matchKey); const evaluation = evaluatePrediction(saved, actual?.scored ? actual : null); return <details key={saved.id}><summary>{new Date(saved.createdAt).toLocaleString()} · {saved.teams?.join(' / ')} · {saved.result?.finalists?.[0]?.strategy.family}</summary><pre className="strategy-playbook">{saved.playbook}</pre>{evaluation ? <p>Post-match: score MAE {fmt(evaluation.scoreMae)} · Brier {fmt(evaluation.brier, 3)} · margin error {fmt(evaluation.marginError)} · interval {evaluation.covered ? 'covered actual' : 'missed actual'}. One result does not establish calibration.</p> : <p className="tiny dim">Evaluation requires a server-recorded prediction saved before a known scheduled match had a result.</p>}</details> })}
     </Card>
-  </div>
+  </SectionLayout>
 }

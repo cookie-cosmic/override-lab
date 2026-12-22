@@ -46,6 +46,51 @@
       "overflow": 0
     },
     {
+      "width": 360,
+      "route": "simulation?tab=field",
+      "overflow": 0
+    },
+    {
+      "width": 360,
+      "route": "simulation?tab=strategy",
+      "overflow": 0
+    },
+    {
+      "width": 360,
+      "route": "intelligence?tab=analytics",
+      "overflow": 0
+    },
+    {
+      "width": 360,
+      "route": "intelligence?tab=strategy&opp=3C",
+      "overflow": 0
+    },
+    {
+      "width": 360,
+      "route": "intelligence?tab=teams",
+      "overflow": 0
+    },
+    {
+      "width": 360,
+      "route": "events?section=registry",
+      "overflow": 0
+    },
+    {
+      "width": 360,
+      "route": "events?section=rules",
+      "overflow": 0
+    },
+    {
+      "width": 360,
+      "route": "settings?tab=preferences",
+      "overflow": 0
+    },
+    {
+      "width": 360,
+      "route": "simulation?tab=alliance",
+      "overflow": 0
+    },
+    {
       "width": 390,
       "route": "home",
       "overflow": 0
@@ -91,6 +136,51 @@
       "overflow": 0
     },
     {
+      "width": 390,
+      "route": "simulation?tab=field",
+      "overflow": 0
+    },
+    {
+      "width": 390,
+      "route": "simulation?tab=strategy",
+      "overflow": 0
+    },
+    {
+      "width": 390,
+      "route": "intelligence?tab=analytics",
+      "overflow": 0
+    },
+    {
+      "width": 390,
+      "route": "intelligence?tab=strategy&opp=3C",
+      "overflow": 0
+    },
+    {
+      "width": 390,
+      "route": "intelligence?tab=teams",
+      "overflow": 0
+    },
+    {
+      "width": 390,
+      "route": "events?section=registry",
+      "overflow": 0
+    },
+    {
+      "width": 390,
+      "route": "events?section=rules",
+      "overflow": 0
+    },
+    {
+      "width": 390,
+      "route": "settings?tab=preferences",
+      "overflow": 0
+    },
+    {
+      "width": 390,
+      "route": "simulation?tab=alliance",
+      "overflow": 0
+    },
+    {
       "width": 430,
       "route": "home",
       "overflow": 0
@@ -136,6 +226,51 @@
       "overflow": 0
     },
     {
+      "width": 430,
+      "route": "simulation?tab=field",
+      "overflow": 0
+    },
+    {
+      "width": 430,
+      "route": "simulation?tab=strategy",
+      "overflow": 0
+    },
+    {
+      "width": 430,
+      "route": "intelligence?tab=analytics",
+      "overflow": 0
+    },
+    {
+      "width": 430,
+      "route": "intelligence?tab=strategy&opp=3C",
+      "overflow": 0
+    },
+    {
+      "width": 430,
+      "route": "intelligence?tab=teams",
+      "overflow": 0
+    },
+    {
+      "width": 430,
+      "route": "events?section=registry",
+      "overflow": 0
+    },
+    {
+      "width": 430,
+      "route": "events?section=rules",
+      "overflow": 0
+    },
+    {
+      "width": 430,
+      "route": "settings?tab=preferences",
+      "overflow": 0
+    },
+    {
+      "width": 430,
+      "route": "simulation?tab=alliance",
+      "overflow": 0
+    },
+    {
       "width": 768,
       "route": "home",
       "overflow": 0
@@ -181,6 +316,51 @@
       "overflow": 0
     },
     {
+      "width": 768,
+      "route": "simulation?tab=field",
+      "overflow": 0
+    },
+    {
+      "width": 768,
+      "route": "simulation?tab=strategy",
+      "overflow": 0
+    },
+    {
+      "width": 768,
+      "route": "intelligence?tab=analytics",
+      "overflow": 0
+    },
+    {
+      "width": 768,
+      "route": "intelligence?tab=strategy&opp=3C",
+      "overflow": 0
+    },
+    {
+      "width": 768,
+      "route": "intelligence?tab=teams",
+      "overflow": 0
+    },
+    {
+      "width": 768,
+      "route": "events?section=registry",
+      "overflow": 0
+    },
+    {
+      "width": 768,
+      "route": "events?section=rules",
+      "overflow": 0
+    },
+    {
+      "width": 768,
+      "route": "settings?tab=preferences",
+      "overflow": 0
+    },
+    {
+      "width": 768,
+      "route": "simulation?tab=alliance",
+      "overflow": 0
+    },
+    {
       "width": 1024,
       "route": "home",
       "overflow": 0
@@ -226,6 +406,51 @@
       "overflow": 0
     },
     {
+      "width": 1024,
+      "route": "simulation?tab=field",
+      "overflow": 0
+    },
+    {
+      "width": 1024,
+      "route": "simulation?tab=strategy",
+      "overflow": 0
+    },
+    {
+      "width": 1024,
+      "route": "intelligence?tab=analytics",
+      "overflow": 0
+    },
+    {
+      "width": 1024,
+      "route": "intelligence?tab=strategy&opp=3C",
+      "overflow": 0
+    },
+    {
+      "width": 1024,
+      "route": "intelligence?tab=teams",
+      "overflow": 0
+    },
+    {
+      "width": 1024,
+      "route": "events?section=registry",
+      "overflow": 0
+    },
+    {
+      "width": 1024,
+      "route": "events?section=rules",
+      "overflow": 0
+    },
+    {
+      "width": 1024,
+      "route": "settings?tab=preferences",
+      "overflow": 0
+    },
+    {
+      "width": 1024,
+      "route": "simulation?tab=alliance",
+      "overflow": 0
+    },
+    {
       "width": 1440,
       "route": "home",
       "overflow": 0
@@ -271,6 +496,51 @@
       "overflow": 0
     },
     {
+      "width": 1440,
+      "route": "simulation?tab=field",
+      "overflow": 0
+    },
+    {
+      "width": 1440,
+      "route": "simulation?tab=strategy",
+      "overflow": 0
+    },
+    {
+      "width": 1440,
+      "route": "intelligence?tab=analytics",
+      "overflow": 0
+    },
+    {
+      "width": 1440,
+      "route": "intelligence?tab=strategy&opp=3C",
+      "overflow": 0
+    },
+    {
+      "width": 1440,
+      "route": "intelligence?tab=teams",
+      "overflow": 0
+    },
+    {
+      "width": 1440,
+      "route": "events?section=registry",
+      "overflow": 0
+    },
+    {
+      "width": 1440,
+      "route": "events?section=rules",
+      "overflow": 0
+    },
+    {
+      "width": 1440,
+      "route": "settings?tab=preferences",
+      "overflow": 0
+    },
+    {
+      "width": 1440,
+      "route": "simulation?tab=alliance",
+      "overflow": 0
+    },
+    {
       "width": 1920,
       "route": "home",
       "overflow": 0
@@ -313,9 +583,63 @@
     {
       "width": 1920,
       "route": "events",
+      "overflow": 0
+    },
+    {
+      "width": 1920,
+      "route": "simulation?tab=field",
+      "overflow": 0
+    },
+    {
+      "width": 1920,
+      "route": "simulation?tab=strategy",
+      "overflow": 0
+    },
+    {
+      "width": 1920,
+      "route": "intelligence?tab=analytics",
+      "overflow": 0
+    },
+    {
+      "width": 1920,
+      "route": "intelligence?tab=strategy&opp=3C",
+      "overflow": 0
+    },
+    {
+      "width": 1920,
+      "route": "intelligence?tab=teams",
+      "overflow": 0
+    },
+    {
+      "width": 1920,
+      "route": "events?section=registry",
+      "overflow": 0
+    },
+    {
+      "width": 1920,
+      "route": "events?section=rules",
+      "overflow": 0
+    },
+    {
+      "width": 1920,
+      "route": "settings?tab=preferences",
+      "overflow": 0
+    },
+    {
+      "width": 1920,
+      "route": "simulation?tab=alliance",
       "overflow": 0
     }
   ],
   "errors": [],
-  "reducedMotion": "1e-05s"
+  "reducedMotion": "1e-05s",
+  "touchMenuAndSearch": true,
+  "zoomReflow": {
+    "effectiveScale": 2,
+    "cssViewport": [
+      720,
+      500
+    ],
+    "physicalToolbarZoomTested": false
+  }
 }

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useState, useEffect } from 'react'
 import { endpoints, useApi, fmt, pct, sign, dateTime } from '../api.js'
 import { Card, Stat, Badge, Table, Loading, ErrorBox, TeamTag, Note, Prose, Claims, Empty, Btn, Field, KV } from '../components/ui.jsx'
 import { Radar, ProbMeter } from '../components/charts.jsx'
@@ -23,6 +23,8 @@ export default function TeamPage({ sku, team, vs, navigate }) {
   const historyUrl = sku && team && data?.rosterOnly ? endpoints.history(team) : null
   const { data: history, loading: historyLoading, error: historyError, reload: reloadHistory } = useApi(historyUrl)
   const [filter, setFilter] = useState('')
+  const [pane,setPane] = useState('event')
+  useEffect(()=>setPane('event'),[team,vs])
 
   const roster = summary?.roster || null
   const teams = useMemo(
@@ -40,7 +42,7 @@ export default function TeamPage({ sku, team, vs, navigate }) {
         ) : (
           <div>
             <div className="row" style={{ marginBottom: 10 }}>
-              <input className="input" style={{ maxWidth: 220 }} placeholder="filter teams…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+              <input className="input" style={{ maxWidth: 220 }} placeholder="filter teams…" aria-label="Filter teams" value={filter} onChange={(e) => setFilter(e.target.value)} />
               <span className="tiny dim">{teams.length} teams</span>
             </div>
             {summary.rosterOnly && (
@@ -96,12 +98,13 @@ export default function TeamPage({ sku, team, vs, navigate }) {
     if (!data) {
       return (
         <div>
-          <Note tone="warn">{team} is not registered at this event, so there is nothing to profile yet. Pick a team below.</Note>
+          <ErrorBox error={error} onRetry={reload}/>
+          <Note tone="warn">The profile for {team} could not be loaded. Retry the request or choose another team below.</Note>
           {pickerCard}
         </div>
       )
     }
-    return <ErrorBox error={error} onRetry={reload} />
+    // Keep the last valid profile visible when a refresh fails.
   }
   if (!data) return null
 
@@ -142,8 +145,9 @@ export default function TeamPage({ sku, team, vs, navigate }) {
   const radarAxes = Object.entries(style?.z || {}).map(([k, v]) => ({ label: Z_LABELS[k] || k, value: v }))
 
   return (
-    <div>
-      <TeamDossier key={team} team={team} />
+    <div className="teamlab-workspace">
+      <header className="teamlab-identity"><div><div className="eyebrow">Team Lab / Event evidence</div><h2>{t.team}<span>{t.name || 'Name not published'}</span></h2><p>{style?.archetype || 'Archetype unavailable'} · {t.matches} published matches</p></div><Badge>Official results + statistical estimates</Badge></header>
+      {error&&<ErrorBox error={error} onRetry={reload}/>}
       <div className="grid g4" style={{ marginBottom: 16 }}>
         <Stat label="Record" value={`${t.wins}–${t.losses}${t.ties ? `–${t.ties}` : ''}`} sub={`${t.matches} matches · seed ${t.rank ?? '—'}`} />
         <Stat label="Elo" value={t.elo} sub={`80% band ${t.eloBand?.[0]}–${t.eloBand?.[1]}`} />
@@ -156,7 +160,9 @@ export default function TeamPage({ sku, team, vs, navigate }) {
         />
       </div>
 
-      <div className="split">
+      <nav className="tabs" aria-label="Team Lab sections">{[['event','Event performance'],['season','Season & comparisons'],['history','Match history']].map(([id,label])=><button type="button" key={id} className={`tab ${pane===id?'active':''}`} aria-current={pane===id?'page':undefined} onClick={()=>setPane(id)}>{label}</button>)}</nav>
+      <div hidden={pane!=='event'}>
+      <div className="teamlab-analysis-grid">
         <Card title={`${t.team}${t.name ? ` — ${t.name}` : ''}`} subtitle={style?.archetype || 'archetype unavailable'}>
           <div className="grid g2">
             <div>
@@ -337,6 +343,8 @@ export default function TeamPage({ sku, team, vs, navigate }) {
         </Card>
       )}
 
+      </div>
+      <div hidden={pane!=='history'}>
       <Card title="Match log" subtitle="click to open the match">
         <Table head={['Round', { label: '#', cls: 'num' }, 'Side', 'Alliance', { label: 'Score', cls: 'num' }, 'Opponent', { label: 'P(win)', cls: 'num' }]} wrap={false} maxHeight={420}>
           {data.matches.map((m) => (
@@ -357,6 +365,8 @@ export default function TeamPage({ sku, team, vs, navigate }) {
           ))}
         </Table>
       </Card>
+      </div>
+      <div hidden={pane!=='season'}><TeamDossier key={team} team={team} /></div>
     </div>
   )
 }

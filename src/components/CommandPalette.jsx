@@ -3,47 +3,39 @@ import Icon from './Icons.jsx'
 import { navigate } from '../router.js'
 import { useTeam } from '../team/TeamContext.jsx'
 import { useAccess } from '../access/AccessContext.jsx'
-import { api, endpoints } from '../api.js'
+import { TOOL_INDEX, useToolPins, toolAllowed } from './ToolFavorites.jsx'
+import { api, endpoints, jpost } from '../api.js'
 import { isValidTeamNumber, normalizeTeamNumber } from '../team/store.js'
 
 const readPreference = key => { try { const value = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(value) ? value.filter(v => typeof v === 'string') : [] } catch { return [] } }
-const TOOLS = [
-  { label: 'Dashboard', to: 'dashboard', icon: 'dashboard', hint: 'Team overview and season form' },
-  { label: 'Tournaments', to: 'events', icon: 'trophy', hint: 'Event discovery and results' },
-  { label: 'Competition Day', to: 'competition', icon: 'zap', hint: 'Next match and live standings' },
-  { label: 'Scouting', to: 'scouting', feature: 'scouting', icon: 'clipboard', hint: 'Opponent observations and profiles' },
-  { label: 'Alliance Strategy', to: 'alliance', feature: 'allianceStrategy', icon: 'users', hint: 'Partner fit and 2v2 predictions' },
-  { label: 'Field Simulator', to: 'field', feature: 'fieldSimulator', icon: 'grid', hint: 'Score an Override end state' },
-  { label: 'Tournament Outlook', to: 'tournaments', feature: 'simulation', icon: 'trophy', hint: 'Seed forecasts, What-If and draft scenarios' },
-  { label: 'Alliance Briefing', to: 'match-day?view=brief', feature: 'matchIntelligence', icon: 'users', hint: 'Partner responsibilities and confirmed agreements' },
-  { label: 'Team Lab', to: 'intelligence?tab=lab', icon: 'users', hint: 'Performance, history and comparisons' },
-  { label: 'Monte Carlo Strategy Lab', to: 'simulation?tab=strategy', feature: 'simulation', icon: 'grid', hint: 'Compare tactical strategies and saved scenarios' },
-  { label: 'Kiosk mode', to: 'kiosk', icon: 'panel', hint: 'Qualification queue and match countdown' },
-  { label: 'Rules & Q&A', to: 'rules', icon: 'book', hint: 'Rulebook and official Q&A' },
-  { label: 'Settings', to: 'settings', icon: 'settings', hint: 'Appearance, teams and backups' }
-]
+const TOOLS = TOOL_INDEX
 
 /**
  * Ctrl/Cmd-K palette. Every row is a real destination: a tool, a saved team, an archived
  * event, or a verified team lookup that adds the team to this browser.
  */
 export default function CommandPalette({ open, onClose, events = [] }) {
-  const { can, isOwner, isTeam } = useAccess()
+  const access = useAccess()
+  const { can, isOwner, isTeam } = access
   const { teams, switchTeam, addTeam } = useTeam()
   const [query, setQuery] = useState('')
-  const [pins, setPins] = useState(() => readPreference('override-lab:tool-pins'))
+  const [pins, pin] = useToolPins()
+  const [frequency, setFrequency] = useState(() => { try { const value=JSON.parse(localStorage.getItem('override-lab:tool-frequency') || '{}'); return value && typeof value==='object' && !Array.isArray(value) ? value : {} } catch { return {} } })
+  const [discovery, setDiscovery] = useState({loading:false,rows:[],error:''})
   const [recent, setRecent] = useState(() => readPreference('override-lab:recent-tools'))
-  const pin = path => { const next = pins.includes(path) ? pins.filter(p => p !== path) : [...pins,path]; setPins(next); try { localStorage.setItem('override-lab:tool-pins', JSON.stringify(next)) } catch {} }
   const [cursor, setCursor] = useState(0)
   const [lookup, setLookup] = useState({ status: 'idle', record: null, error: null })
   const inputRef = useRef(null)
+  const generation = useRef(0)
 
   useEffect(() => {
     if (!open) return
     const previous = document.activeElement
+    generation.current++
     setQuery('')
     setCursor(0)
     setLookup({ status: 'idle', record: null, error: null })
+    setDiscovery({loading:false,rows:[],error:''})
     const t = setTimeout(() => inputRef.current?.focus(), 20)
     return () => { clearTimeout(t); previous?.focus?.() }
   }, [open])
@@ -53,7 +45,7 @@ export default function CommandPalette({ open, onClose, events = [] }) {
   const looksLikeTeam = Boolean(number) && isValidTeamNumber(number)
 
   const toolRows = useMemo(
-    () => TOOLS.filter(t => (!t.feature || can(t.feature)) && ((isOwner || isTeam) || ['Rules & Q&A','Settings'].includes(t.label)) && (!q || `${t.label} ${t.hint}`.toLowerCase().includes(q))),
+    () => TOOLS.filter(t => toolAllowed(t,access) && (!q || `${t.label} ${t.hint}`.toLowerCase().includes(q))),
     [q, can, isOwner, isTeam]
   )
   const teamRows = useMemo(
@@ -66,6 +58,9 @@ export default function CommandPalette({ open, onClose, events = [] }) {
     const next = [to,...recent.filter(p => p !== to)].slice(0,6)
     setRecent(next)
     try { localStorage.setItem('override-lab:recent-tools',JSON.stringify(next)) } catch {}
+    const counts = {...frequency, [to]:(Number(frequency[to]) || 0) + 1}
+    setFrequency(counts)
+    try {localStorage.setItem('override-lab:tool-frequency',JSON.stringify(counts))} catch {}
     onClose()
     const event = new URLSearchParams(location.hash.split('?')[1]).get('event')
     navigate(to + (event && !to.includes('event=') ? (to.includes('?') ? '&' : '?') + 'event=' + encodeURIComponent(event) : ''))
@@ -73,14 +68,17 @@ export default function CommandPalette({ open, onClose, events = [] }) {
 
   const runLookup = async () => {
     if (!looksLikeTeam) return
+    const version=++generation.current
     setLookup({ status: 'loading', record: null, error: null })
     try {
       const out = await api(endpoints.teamLookup(number))
       const candidate = out?.candidates?.[0]
       if (out?.tokenRequired) throw new Error(out.notes?.[0] || 'Official team details need a RobotEvents token.')
       if (!candidate) throw new Error('No V5RC team matched that number this season.')
+      if(version!==generation.current)return
       setLookup({ status: 'ready', record: candidate, error: null })
     } catch (e) {
+      if(version!==generation.current)return
       setLookup({ status: 'error', record: null, error: e.message })
     }
   }
@@ -104,8 +102,17 @@ export default function CommandPalette({ open, onClose, events = [] }) {
     go('dashboard')
   }
 
+  const searchSeason = async () => {
+    const version=++generation.current
+    setDiscovery({loading:true,rows:[],error:''})
+    try { const result = await jpost('/api/season/events',{q:query.trim(),scope:'season'}); if(version!==generation.current)return; setDiscovery({loading:false,rows:[...(result.upcoming||[]),...(result.completed||[])],error:''}) }
+    catch(error){if(version===generation.current)setDiscovery({loading:false,rows:[],error:error.message})}
+  }
+  const openEvent = async event => {
+    try {const result=await jpost('/api/resolve',{competition:event.sku||event.name,pick:event.sku||undefined});if(result.ambiguous||!result.sku)throw Error('Choose this event in Events & Data to resolve the matching tournament.');go(`match-day?event=${encodeURIComponent(result.sku)}&name=${encodeURIComponent(event.name||'')}`)} catch(error){setDiscovery(state=>({...state,error:error.message}))}
+  }
   const rows = [
-    ...toolRows.toSorted((a,b) => (pins.includes(b.to) ? 100 : recent.includes(b.to) ? 10 : 0) - (pins.includes(a.to) ? 100 : recent.includes(a.to) ? 10 : 0)).map((t) => ({ group: pins.includes(t.to) ? 'Pinned' : recent.includes(t.to) ? 'Recent' : 'Tools', to:t.to, key: `tool-${t.to}`, icon: t.icon, label: t.label, hint: (pins.includes(t.to) ? 'Pinned · ' : recent.includes(t.to) ? 'Recent · ' : '') + t.hint, action: () => go(t.to) })),
+    ...toolRows.toSorted((a,b) => (pins.includes(b.to) ? 100000 : recent.includes(b.to) ? 10000 : Number(frequency[b.to])||0) - (pins.includes(a.to) ? 100000 : recent.includes(a.to) ? 10000 : Number(frequency[a.to])||0)).map((t) => ({ group: pins.includes(t.to) ? 'Pinned' : recent.includes(t.to) ? 'Recent' : frequency[t.to] ? 'Frequently used' : 'Tools', to:t.to, key: `tool-${t.to}`, icon: t.icon, label: t.label, hint: (pins.includes(t.to) ? 'Pinned · ' : recent.includes(t.to) ? 'Recent · ' : '') + t.hint, action: () => go(t.to) })),
     ...teamRows.map((t) => ({
       group: 'Your teams', key: `team-${t.number}`,
       icon: 'users',
@@ -124,6 +131,9 @@ export default function CommandPalette({ open, onClose, events = [] }) {
       action: () => go(`overview/${e.sku}`)
     }))
   ]
+  for(const event of discovery.rows.filter(e=>!eventRows.some(old=>old.sku===e.sku))) rows.push({group:'Season discovery',key:'discovered-'+event.sku,icon:'trophy',label:event.name||event.sku,hint:event.sku,action:()=>openEvent(event)})
+  if(q.length>=3&&!looksLikeTeam) rows.push({group:'Search the season',key:'search-season',icon:'search',label:'Search all season events',hint:discovery.loading?'Searching official events…':'Search beyond the loaded archive',action:searchSeason})
+  if(looksLikeTeam&&lookup.status!=='ready') rows.unshift({group:'Official team lookup',key:'team-lookup',icon:'search',label:`Look up ${number}`,hint:lookup.status==='loading'?'Checking official records…':'Verify this team before adding it',action:runLookup})
   if (lookup.status === 'ready') {
     rows.unshift({
       group:'Official lookup', key: 'lookup',
@@ -167,39 +177,38 @@ export default function CommandPalette({ open, onClose, events = [] }) {
             ref={inputRef}
             value={query}
             onChange={(e) => {
+              generation.current++
               setQuery(e.target.value)
               setCursor(0)
               setLookup({ status: 'idle', record: null, error: null })
+              setDiscovery({loading:false,rows:[],error:''})
             }}
             onKeyDown={onKeyDown}
             placeholder="Find tools, teams or tournaments…"
             aria-label="Search tools, teams and events"
             autoComplete="off"
+            role="combobox"
+            aria-haspopup="grid"
+            aria-autocomplete="list"
+            aria-controls="cmd-results"
+            aria-expanded="true"
+            aria-activedescendant={rows[cursor] ? `cmd-result-${cursor}` : undefined}
           />
           <kbd>esc</kbd>
         </div>
 
-        <div className="cmdk-list" role="listbox" aria-label="Search results">
-          {looksLikeTeam && lookup.status !== 'ready' && (
-            <button type="button" className={`cmdk-row ${rows.length === 0 ? 'active' : ''}`} onClick={runLookup}>
-              <span className="cmdk-ico"><Icon name="search" size={16} /></span>
-              <span>
-                <strong>Look up {number}</strong>
-                <small>{lookup.status === 'loading' ? 'checking RobotEvents…' : 'verify the official record'}</small>
-              </span>
-            </button>
-          )}
+        <div id="cmd-results" className="cmdk-list" role="grid" aria-label="Search results">
+
+          {discovery.error && <p className="cmdk-note bad" role="alert">{discovery.error}</p>}
           {lookup.error && <p className="cmdk-note bad">{lookup.error}</p>}
           {rows.length === 0 && lookup.status !== 'loading' && !looksLikeTeam && (
             <p className="cmdk-note dim">No tool, saved team or archived event matches “{query}”.</p>
           )}
           {rows.map((row, i) => (
-            <React.Fragment key={row.key}>{row.group !== rows[i-1]?.group && <div className="cmdk-group">{row.group}</div>}<div className="cmdk-item"><button
+            <React.Fragment key={row.key}>{row.group !== rows[i-1]?.group && <div className="cmdk-group" role="row"><span role="columnheader">{row.group}</span></div>}<div className="cmdk-item" role="row" id={`cmd-result-${i}`} aria-selected={i===cursor}><div role="gridcell" className="cmdk-main-cell"><button
               key={row.key}
               type="button"
-              role="option"
-              aria-selected={i === cursor}
-              className={`cmdk-row ${i === cursor ? 'active' : ''}`}
+                className={`cmdk-row ${i === cursor ? 'active' : ''}`}
               onMouseEnter={() => setCursor(i)}
               onClick={row.action}
             >
@@ -209,7 +218,7 @@ export default function CommandPalette({ open, onClose, events = [] }) {
                 <small>{row.hint}</small>
               </span>
               <Icon name="arrow" size={14} className="cmdk-go" />
-            </button>{row.to && <button className="cmdk-pin" aria-label={`Pin ${row.label}`} aria-pressed={pins.includes(row.to)} onClick={() => pin(row.to)}>{pins.includes(row.to) ? '★' : '☆'}</button>}</div></React.Fragment>
+            </button></div>{row.to && <div role="gridcell"><button className="cmdk-pin" aria-label={`Pin ${row.label}`} aria-pressed={pins.includes(row.to)} onClick={() => pin(row.to)}>{pins.includes(row.to) ? '★' : '☆'}</button></div>}</div></React.Fragment>
           ))}
         </div>
 
