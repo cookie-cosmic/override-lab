@@ -8,7 +8,7 @@ import { useAccess } from '../access/AccessContext.jsx'
  * team gets its private dashboard. The dashboard already owns team identity, so this screen does
  * not repeat it in a second header.
  */
-export default function Home() {
+export default function Home({ query }) {
   const { isTeam, isOwner } = useAccess()
-  return <><p className="tiny dim"><a href="/guides/override-lab-team-guide.pdf" target="_blank" rel="noreferrer">Team field guide (PDF)</a> · Data collection, match review, 2D planning, video coverage and kiosk setup.</p>{!isTeam && !isOwner ? <PublicHome /> : <Dashboard />}</>
+  return <><p className="tiny dim"><a href="/guides/override-lab-team-guide.pdf" target="_blank" rel="noreferrer">Team field guide (PDF)</a> · Data collection, match preparation, field planning and kiosk setup.</p>{!isTeam && !isOwner ? <PublicHome /> : <Dashboard query={query} />}</>
 }

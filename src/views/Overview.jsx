@@ -250,14 +250,7 @@ export default function Overview({ sku, navigate }) {
             <span className="k">Missing scheduled times</span>
             <span className="v">{s.quality.missingSchedule}</span>
           </div>
-          <div className="kv">
-            <span className="k">Videos linked</span>
-            <span className="v">{s.quality.videos}</span>
-            <span className="k">Matches aligned to video</span>
-            <span className="v">{s.quality.aligned}</span>
-            <span className="k">Tagged score timelines</span>
-            <span className="v">{s.quality.tagged}</span>
-          </div>
+
           <div className="kv">
             <span className="k">Teams with scouting</span>
             <span className="v">{s.quality.scouting}</span>

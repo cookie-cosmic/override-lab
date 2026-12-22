@@ -6,17 +6,15 @@ import { Badge, Btn, Loading, Note } from '../components/ui.jsx'
 import { useApi } from '../api.js'
 import { getSelectedSeason } from '../season/context.js'
 const StrategyLab = lazy(() => import('./StrategyLab.jsx'))
-const ReplayLab = lazy(() => import('./ReplayLab.jsx'))
 const Field = lazy(() => import('./Field.jsx'))
 const MatchSim = lazy(() => import('./MatchSim.jsx'))
-const Testing = lazy(() => import('./Testing.jsx'))
 
+import Alliance from './Alliance.jsx'
 const TABS = [
   { id: 'field', label: 'Field & Strategy', feature: 'fieldSimulator' },
   { id: 'match', label: 'Match Simulation', feature: 'simulation' },
-  { id: 'strategy', label: 'Strategy Lab', feature: 'simulation' },
-  { id: 'replay', label: 'Match Replay', feature: 'streamAnalysis' },
-  { id: 'practice', label: 'Practice log', feature: 'robotTesting' }
+  { id: 'strategy', label: 'Monte Carlo', feature: 'simulation' },
+  { id: 'alliance', label: 'Alliance Strategy', feature: 'allianceStrategy' },
 ]
 
 export default function Simulation({ query, sku }) {
@@ -49,9 +47,7 @@ export default function Simulation({ query, sku }) {
           </button>
         ))}
       </nav>
-      {['field', 'strategy'].includes(tab) && gamePending && <Note>Game configuration pending for {selectedRecord?.name || 'this season'}. Team statistics, event browsing, private workspaces, Match Replay and statistical Match Simulation remain available. A reviewed game adapter is required for field simulation and tactical optimization.{tab === 'field' && <p><Btn onClick={() => setSandbox(value => !value)}>{sandbox ? 'Close Override sandbox' : 'Open Override 2D sandbox'}</Btn></p>}</Note>}
-      {tab === 'practice' && <Gate feature="robotTesting" title="Practice log"><Suspense fallback={<Loading label="Opening practice log…" />}><Testing /></Suspense></Gate>}
-      {tab === 'replay' && <Gate feature="streamAnalysis" title="Match Replay"><Suspense fallback={<Loading label="Opening replay workspace…" />}><ReplayLab key={`${authorizedTeam || activeNumber}:${selected || ''}:${sku || ''}`} sku={sku} matchKey={query?.get('match')} seasonId={selected || selectedRecord?.id || null} capabilityAdapter={/\boverride\b/i.test(selectedRecord?.name || '')} /></Suspense></Gate>}
+      {['field', 'strategy'].includes(tab) && gamePending && <Note>Game configuration pending for {selectedRecord?.name || 'this season'}. Team statistics, event browsing, private workspaces and statistical Match Simulation remain available. A reviewed game adapter is required for field simulation and tactical optimization.{tab === 'field' && <p><Btn onClick={() => setSandbox(value => !value)}>{sandbox ? 'Close Override sandbox' : 'Open Override 2D sandbox'}</Btn></p>}</Note>}
       {tab === 'strategy' && !gamePending && <Gate feature="simulation" title="Strategy Lab"><Suspense fallback={<p role="status">Loading Strategy Lab…</p>}><StrategyLab key={`${authorizedTeam || activeNumber}:${query?.get('own') || ''}:${sku}:${query?.get('match') || ''}`} query={query} sku={sku} /></Suspense></Gate>}
 
       {tab === 'field' && (!gamePending || sandbox) && (
@@ -61,6 +57,7 @@ export default function Simulation({ query, sku }) {
         </Gate>
       )}
 
+      {tab === 'alliance' && <Gate feature="allianceStrategy"><Alliance sku={sku} /></Gate>}
       {tab === 'match' && (
         <>
           <div className="row" style={{ marginBottom: 8 }}>

@@ -5,7 +5,9 @@ import { peekTeam } from '../team/store.js'
 import { Badge, Btn, Card, Empty, ErrorBox, Loading, Stat, Table } from '../components/ui.jsx'
 import Icon from '../components/Icons.jsx'
 import { navigate } from '../router.js'
-import { fmt, jpost } from '../api.js'
+import { NextUp } from './MatchDay.jsx'
+import { useAccess } from '../access/AccessContext.jsx'
+import { useApi, fmt, jpost } from '../api.js'
 
 const d = (v) => {
   const x = new Date(v || '')
@@ -22,10 +24,6 @@ const QUICK = [
 function activity(team) {
   if (!team) return []
   const out = []
-  const testing = peekTeam(team, 'testing', { sessions: [] })
-  for (const s of testing.sessions || []) {
-    out.push({ when: s.date || s.createdAt, kind: 'Robot test', label: `${s.category || 'session'}${s.driver ? ` · ${s.driver}` : ''}`, to: null })
-  }
   const scenarios = peekTeam(team, 'field-scenarios', { items: [] })
   for (const s of scenarios.items || []) {
     out.push({ when: s.savedAt, kind: 'Field scenario', label: s.name, to: 'simulation?tab=field' })
@@ -105,8 +103,11 @@ function MatchChart({ form = [] }) {
   )
 }
 
-export default function Dashboard() {
+export default function Dashboard({ query }) {
   const { active } = useTeam()
+  const { can } = useAccess()
+  const sku = query?.get('event') || null
+  const { data: insight } = useApi(sku && active ? `/api/workspace/schedule/insight?sku=${encodeURIComponent(sku)}` : null)
   const [opening, setOpening] = useState(false)
   const [openError, setOpenError] = useState(null)
   const history = useTeamHistory(active?.number)
@@ -175,6 +176,7 @@ export default function Dashboard() {
         </div>
       </section>
 
+      {sku && <NextUp insight={insight} workspaceReady={true} sku={sku} can={can} go={navigate} team={active.number} />}
       <div className="dash-top">
         <section className={`next-event ${next ? '' : 'is-empty'}`}>
           <div className="eyebrow">Next registered tournament</div>
@@ -244,7 +246,7 @@ export default function Dashboard() {
         ) : (
           <div className="empty-inline">
             <strong>No scored matches yet this season.</strong>
-            <p className="dim small">Statistics appear after the first official match is published. Field simulation, testing and scouting all work without results.</p>
+            <p className="dim small">Statistics appear after the first official match is published. Field simulation and scouting all work without results.</p>
           </div>
         )}
       </section>
@@ -312,7 +314,7 @@ export default function Dashboard() {
         <Card title="Recent activity" subtitle="saved in this browser, for this team only">
           {!recent.length ? (
             <p className="dim small">
-              Field scenarios, robot tests, alliance comparisons and scouting notes you save for {active.number} appear here.
+              Field scenarios, alliance comparisons and scouting notes you save for {active.number} appear here.
               Nothing is shared between teams and nothing syncs to another device.
             </p>
           ) : (

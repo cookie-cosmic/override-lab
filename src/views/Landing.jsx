@@ -34,11 +34,6 @@ const FEATURES = [
     text: 'Place pins and cups, set toggles, park robots and score any Override end state with the manual rules.'
   },
   {
-    icon: 'wrench',
-    title: 'Robot Testing',
-    text: 'Log practice trials, compare robot versions and track cycle time and reliability over time.'
-  },
-  {
     icon: 'book',
     title: 'Rules & Q&A',
     text: 'Search scoring definitions, the manual and official Q&A without inventing referee rulings.'
@@ -86,7 +81,7 @@ function PreviewCard() {
         </div>
 
         <div className="preview-foot">
-          <Icon name="clipboard" size={13} /> Scouting coverage: 6 opponents · <Icon name="wrench" size={13} /> 4 test sessions
+          <Icon name="clipboard" size={13} /> Scouting coverage: 6 opponents
         </div>
       </div>
       <div className="preview-glow" aria-hidden="true" />

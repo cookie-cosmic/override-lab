@@ -5,7 +5,6 @@ import Home from './views/Home.jsx'
 import MatchDay from './views/MatchDay.jsx'
 import Intelligence from './views/Intelligence.jsx'
 import Simulation from './views/Simulation.jsx'
-import MatchAnalysis from './views/MatchAnalysis.jsx'
 import Kiosk from './views/Kiosk.jsx'
 import { Gate } from './views/AccessPanel.jsx'
 import Rules from './views/Rules.jsx'
@@ -27,29 +26,30 @@ import { navigate, parseHash } from './router.js'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import { THEMES, useTheme } from './theme.js'
 import SeasonPicker from './components/SeasonPicker.jsx'
+import WorkspaceHeader from './components/WorkspaceHeader.jsx'
+import { flushSync } from 'react-dom'
 import { getSelectedSeason, setAutomaticSeason } from './season/context.js'
-const Testing = lazy(() => import('./views/Testing.jsx'))
+const TournamentScenarios = lazy(() => import('./views/TournamentScenarios.jsx'))
 
 // Six primary destinations plus Settings. Everything else is a tab inside one of them.
 const NAV = [
-  { id: 'home', label: 'Home', icon: 'dashboard' },
+  { id: 'home', label: 'Overview', icon: 'dashboard' },
   { id: 'match-day', label: 'Match Day', icon: 'zap' },
-  { id: 'intelligence', label: 'Intelligence', icon: 'clipboard' },
-  { id: 'simulation', label: 'Simulation', icon: 'grid' },
-  { id: 'events', label: 'Events', icon: 'calendar' },
-  { id: 'kiosk', label: 'Kiosk', icon: 'panel' },
-  { id: 'rules', label: 'Rules', icon: 'book' }
+  { id: 'intelligence', label: 'Scout & Teams', icon: 'clipboard' },
+  { id: 'simulation', label: 'Strategy Studio', icon: 'grid' },
+  { id: 'tournaments', label: 'Tournaments', icon: 'trophy' },
+  { id: 'events', label: 'Events & Data', icon: 'calendar' }
 ]
-const SETTINGS = { id: 'settings', label: 'Settings', icon: 'settings' }
+const SETTINGS = { id: 'settings', label: 'Settings & Access', icon: 'settings' }
 
 const TITLES = {
-  home: 'Home',
+  home: 'Overview',
+  tournaments: 'Tournament Intelligence',
   teams: 'Team statistics',
   competitions: 'Competitions',
   'match-day': 'Match Day',
-  intelligence: 'Intelligence',
-  simulation: 'Simulation',
-  development: 'Practice log',
+  intelligence: 'Scout & Teams',
+  simulation: 'Strategy Studio',
   'match-analysis': 'Match Analysis',
   events: 'Events',
   kiosk: 'Kiosk',
@@ -87,7 +87,7 @@ const LEGACY = {
   overview: (sku) => `match-day?event=${encodeURIComponent(sku || '')}`,
   matches: (sku, q) => `match-day?event=${encodeURIComponent(sku || '')}&view=matches&m=${encodeURIComponent(q.get('m') || '')}`,
   stream: (sku, q) => `match-day?event=${encodeURIComponent(sku || '')}&view=video&m=${encodeURIComponent(q.get('m') || '')}`,
-  team: (sku, q, team) => `intelligence?tab=strategy&event=${encodeURIComponent(sku || '')}&opp=${team || ''}`,
+  team: (sku, q, team) => `intelligence?tab=lab&event=${encodeURIComponent(sku || '')}&team=${team || ''}${q.get('vs') ? '&opp=' + encodeURIComponent(q.get('vs')) : ''}`,
   tournaments: () => 'match-day',
   'find-competition': () => 'match-day',
   competition: () => 'match-day',
@@ -185,7 +185,12 @@ function Shell() {
   const [ink, setInk] = useState({ top: 0, height: 0, show: false })
 
   useEffect(() => {
-    const onHash = () => setRoute(parseHash())
+    const onHash = () => {
+      const update = () => flushSync(() => setRoute(parseHash()))
+      if (document.startViewTransition && document.documentElement.dataset.motion !== 'reduced' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        try { const transition = document.startViewTransition(update); transition.finished.catch(() => {}); transition.ready.catch(() => {}); transition.updateCallbackDone.catch(() => {}) } catch { update() }
+      } else update()
+    }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
@@ -226,13 +231,14 @@ function Shell() {
 
   const rawView = route.segs[0]
   // The public home is the default screen, not a sign-in wall.
-  const view = rawView || 'home'
-  const known = Boolean(TITLES[view]) || view === 'public'
+  const removed = ['stream', 'replay', 'testing', 'autonomous', 'development', 'operations', 'match-analysis'].includes(rawView) || (rawView === 'simulation' && ['practice','replay'].includes(route.q.get('tab'))) || (['match-day','events'].includes(rawView) && (route.q.get('view') === 'video' || route.q.get('tab') === 'operations'))
+  const view = removed ? 'retired' : rawView || 'home'
+  const known = removed || Boolean(TITLES[view]) || view === 'public'
   const eventParam = route.q.get('event')
 
   const sku =
     eventParam ||
-    (['match-day', 'events', 'kiosk', 'match-analysis', 'development', 'intelligence', 'simulation', 'data'].includes(view) ? route.segs[1] || rememberedEvent.sku : null) ||
+    (['match-day', 'events', 'kiosk', 'match-analysis', 'development', 'tournaments', 'intelligence', 'simulation', 'data'].includes(view) ? route.segs[1] || rememberedEvent.sku : null) ||
     null
   const eventName = route.q.get('name') || (sku ? events.find((event) => event.sku === sku)?.name : null) ||
     (sku === rememberedEvent.sku ? rememberedEvent.name : null)
@@ -405,7 +411,7 @@ function Shell() {
         ? 'Public statistics'
         : TITLES[view] || 'Override Lab'
   const showEventPicker =
-    mode !== 'chapter' && ['match-day', 'intelligence', 'simulation'].includes(view) && (events.length > 0 || sku)
+    mode !== 'chapter' && ['home', 'match-day', 'tournaments', 'intelligence', 'simulation'].includes(view) && (events.length > 0 || sku)
 
   return (
     <div className={`app mode-${mode} ${collapsed ? 'rail' : ''} ${drawer ? 'drawer-open' : ''}`}>
@@ -453,7 +459,7 @@ function Shell() {
             <div className="nav-group">
               <div className="nav-label">Workspace</div>
               {NAV.map((item) => (
-                <NavLink key={item.id} item={item} active={view === item.id} collapsed={collapsed} onClick={go} />
+                <NavLink key={item.id} item={item} active={view === item.id} collapsed={collapsed} onClick={path => go(path + (sku ? '?event=' + encodeURIComponent(sku) : ''))} />
               ))}
               {isTeam && access.viaChapter && (
                 <button
@@ -492,7 +498,7 @@ function Shell() {
             <Icon name="menu" size={19} />
           </button>
           <div className="topbar-title">
-            <div className="crumbs"><span>Override Lab</span></div>
+            <div className="crumbs"><span>{access.team || active?.number || 'Workspace'} / Competition intelligence</span></div>
             <h1>{title}</h1>
           </div>
 
@@ -528,6 +534,7 @@ function Shell() {
 
         <main className="content page-enter" id="main-content" key={`${view}:${eventSeasonScope}`}>
           <ErrorBoundary key={`${view}:${route.segs.join('/')}:${route.q.toString()}`}>
+          {['intelligence','simulation','tournaments','events','settings','data','owner','chapter'].includes(view) && <WorkspaceHeader eyebrow={sku ? `Selected event / ${sku}` : 'Competition workspace'} title={title} description={({intelligence:'Understand teams through official results, private observations and model evidence.',simulation:'Build scenarios, compare tactics and inspect the assumptions behind each estimate.',tournaments:'Explore event-wide outcomes while keeping official results and hypotheses distinct.',events:'Discover tournaments and follow published competition results.',settings:'Manage your workspace, appearance and session.',owner:'Manage authorized access and platform data.',data:'Import and inspect official competition archives.',chapter:'Manage chapter teams and access.'})[view]}/>}
           {view === 'home' && (isChapter && !isTeam ? <Chapter query={route.q} /> : <Home query={route.q} />)}
           {view === 'teams' && <PublicTeams query={route.q} />}
           {view === 'competitions' && <PublicCompetitions />}
@@ -537,9 +544,8 @@ function Shell() {
           {view === 'match-day' && <MatchDay query={route.q} sku={sku} activeTeam={currentTeam} go={go} eventName={eventName} />}
           {view === 'intelligence' && <Intelligence query={route.q} sku={sku} activeTeam={currentTeam} />}
           {view === 'simulation' && <Simulation query={route.q} sku={sku} />}
-          {view === 'match-analysis' && <MatchAnalysis sku={sku} team={currentTeam} />}
-          {view === 'development' && <Gate feature="robotTesting" title="Practice log"><Suspense fallback={<p role="status">Opening practice log…</p>}><Testing /></Suspense></Gate>}
-          {view === 'events' && <MatchDay query={route.q} sku={eventParam} activeTeam={currentTeam} go={go} eventName={eventName} />}
+          {view === 'tournaments' && (sku ? <Gate feature="simulation"><Suspense fallback={<p role="status">Opening tournament intelligence…</p>}><TournamentScenarios sku={sku} team={currentTeam} /></Suspense></Gate> : <Empty>Choose an event to explore tournament outcomes. <Btn onClick={() => go('events')}>Browse events</Btn></Empty>)}
+          {view === 'events' && <><nav className="tabs" aria-label="Events and data sections">{[['discover','Events & results'],['rules','Rules & Q&A'],...(isOwner ? [['archive','Archive & imports']] : [])].map(([id,label]) => <button className={`tab ${(route.q.get('section') || 'discover') === id ? 'active' : ''}`} key={id} onClick={() => go(`events?${new URLSearchParams({...Object.fromEntries(route.q),section:id})}`)}>{label}</button>)}</nav>{route.q.get('section') === 'rules' ? <Rules/> : route.q.get('section') === 'archive' && isOwner ? <DataPage sku={sku} navigate={dataGo}/> : <MatchDay query={route.q} sku={eventParam} activeTeam={currentTeam} go={go} eventName={eventName}/>}</>}
           {view === 'kiosk' && <Kiosk sku={sku} team={currentTeam} go={go} />}
           {view === 'rules' && <Rules />}
           {view === 'settings' && <Settings query={route.q} />}
@@ -548,6 +554,7 @@ function Shell() {
           {view === 'owner' && <Owner />}
           {view === 'view' && <OwnerViewTeam team={route.segs[1]} />}
           {view === 'public' && <PublicTeam team={route.segs[1] || route.q.get('team')} />}
+          {removed && <Empty>This interface has been retired from the competition workspace. Historical records remain preserved. <Btn onClick={() => go('home')}>Open Overview</Btn></Empty>}
           {!known && !LEGACY[rawView] && (
             <Empty>
               That page no longer exists. <button type="button" className="link" onClick={() => go('home')}>Go to Home</button>.

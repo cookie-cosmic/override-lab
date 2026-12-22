@@ -89,7 +89,7 @@ export function Line({
                   opacity="0.13"
                 />
               )}
-              <path d={d} fill="none" stroke={s.color || 'var(--blue)'} strokeWidth={s.width || 1.8} strokeLinejoin="round" />
+              <path className="apex-chart-line" pathLength="1" d={d} fill="none" stroke={s.color || 'var(--blue)'} strokeWidth={s.width || 1.8} strokeLinejoin="round" />
             </g>
           )
         })}

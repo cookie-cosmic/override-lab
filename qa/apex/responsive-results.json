@@ -1,0 +1,321 @@
+{
+  "results": [
+    {
+      "width": 360,
+      "route": "home",
+      "overflow": 0
+    },
+    {
+      "width": 360,
+      "route": "match-day?view=matches",
+      "overflow": 0
+    },
+    {
+      "width": 360,
+      "route": "intelligence?tab=notes",
+      "overflow": 0
+    },
+    {
+      "width": 360,
+      "route": "intelligence?tab=lab",
+      "overflow": 0
+    },
+    {
+      "width": 360,
+      "route": "simulation?tab=match",
+      "overflow": 0
+    },
+    {
+      "width": 360,
+      "route": "tournaments",
+      "overflow": 0
+    },
+    {
+      "width": 360,
+      "route": "match-day?view=brief",
+      "overflow": 0
+    },
+    {
+      "width": 360,
+      "route": "settings",
+      "overflow": 0
+    },
+    {
+      "width": 360,
+      "route": "events",
+      "overflow": 0
+    },
+    {
+      "width": 390,
+      "route": "home",
+      "overflow": 0
+    },
+    {
+      "width": 390,
+      "route": "match-day?view=matches",
+      "overflow": 0
+    },
+    {
+      "width": 390,
+      "route": "intelligence?tab=notes",
+      "overflow": 0
+    },
+    {
+      "width": 390,
+      "route": "intelligence?tab=lab",
+      "overflow": 0
+    },
+    {
+      "width": 390,
+      "route": "simulation?tab=match",
+      "overflow": 0
+    },
+    {
+      "width": 390,
+      "route": "tournaments",
+      "overflow": 0
+    },
+    {
+      "width": 390,
+      "route": "match-day?view=brief",
+      "overflow": 0
+    },
+    {
+      "width": 390,
+      "route": "settings",
+      "overflow": 0
+    },
+    {
+      "width": 390,
+      "route": "events",
+      "overflow": 0
+    },
+    {
+      "width": 430,
+      "route": "home",
+      "overflow": 0
+    },
+    {
+      "width": 430,
+      "route": "match-day?view=matches",
+      "overflow": 0
+    },
+    {
+      "width": 430,
+      "route": "intelligence?tab=notes",
+      "overflow": 0
+    },
+    {
+      "width": 430,
+      "route": "intelligence?tab=lab",
+      "overflow": 0
+    },
+    {
+      "width": 430,
+      "route": "simulation?tab=match",
+      "overflow": 0
+    },
+    {
+      "width": 430,
+      "route": "tournaments",
+      "overflow": 0
+    },
+    {
+      "width": 430,
+      "route": "match-day?view=brief",
+      "overflow": 0
+    },
+    {
+      "width": 430,
+      "route": "settings",
+      "overflow": 0
+    },
+    {
+      "width": 430,
+      "route": "events",
+      "overflow": 0
+    },
+    {
+      "width": 768,
+      "route": "home",
+      "overflow": 0
+    },
+    {
+      "width": 768,
+      "route": "match-day?view=matches",
+      "overflow": 0
+    },
+    {
+      "width": 768,
+      "route": "intelligence?tab=notes",
+      "overflow": 0
+    },
+    {
+      "width": 768,
+      "route": "intelligence?tab=lab",
+      "overflow": 0
+    },
+    {
+      "width": 768,
+      "route": "simulation?tab=match",
+      "overflow": 0
+    },
+    {
+      "width": 768,
+      "route": "tournaments",
+      "overflow": 0
+    },
+    {
+      "width": 768,
+      "route": "match-day?view=brief",
+      "overflow": 0
+    },
+    {
+      "width": 768,
+      "route": "settings",
+      "overflow": 0
+    },
+    {
+      "width": 768,
+      "route": "events",
+      "overflow": 0
+    },
+    {
+      "width": 1024,
+      "route": "home",
+      "overflow": 0
+    },
+    {
+      "width": 1024,
+      "route": "match-day?view=matches",
+      "overflow": 0
+    },
+    {
+      "width": 1024,
+      "route": "intelligence?tab=notes",
+      "overflow": 0
+    },
+    {
+      "width": 1024,
+      "route": "intelligence?tab=lab",
+      "overflow": 0
+    },
+    {
+      "width": 1024,
+      "route": "simulation?tab=match",
+      "overflow": 0
+    },
+    {
+      "width": 1024,
+      "route": "tournaments",
+      "overflow": 0
+    },
+    {
+      "width": 1024,
+      "route": "match-day?view=brief",
+      "overflow": 0
+    },
+    {
+      "width": 1024,
+      "route": "settings",
+      "overflow": 0
+    },
+    {
+      "width": 1024,
+      "route": "events",
+      "overflow": 0
+    },
+    {
+      "width": 1440,
+      "route": "home",
+      "overflow": 0
+    },
+    {
+      "width": 1440,
+      "route": "match-day?view=matches",
+      "overflow": 0
+    },
+    {
+      "width": 1440,
+      "route": "intelligence?tab=notes",
+      "overflow": 0
+    },
+    {
+      "width": 1440,
+      "route": "intelligence?tab=lab",
+      "overflow": 0
+    },
+    {
+      "width": 1440,
+      "route": "simulation?tab=match",
+      "overflow": 0
+    },
+    {
+      "width": 1440,
+      "route": "tournaments",
+      "overflow": 0
+    },
+    {
+      "width": 1440,
+      "route": "match-day?view=brief",
+      "overflow": 0
+    },
+    {
+      "width": 1440,
+      "route": "settings",
+      "overflow": 0
+    },
+    {
+      "width": 1440,
+      "route": "events",
+      "overflow": 0
+    },
+    {
+      "width": 1920,
+      "route": "home",
+      "overflow": 0
+    },
+    {
+      "width": 1920,
+      "route": "match-day?view=matches",
+      "overflow": 0
+    },
+    {
+      "width": 1920,
+      "route": "intelligence?tab=notes",
+      "overflow": 0
+    },
+    {
+      "width": 1920,
+      "route": "intelligence?tab=lab",
+      "overflow": 0
+    },
+    {
+      "width": 1920,
+      "route": "simulation?tab=match",
+      "overflow": 0
+    },
+    {
+      "width": 1920,
+      "route": "tournaments",
+      "overflow": 0
+    },
+    {
+      "width": 1920,
+      "route": "match-day?view=brief",
+      "overflow": 0
+    },
+    {
+      "width": 1920,
+      "route": "settings",
+      "overflow": 0
+    },
+    {
+      "width": 1920,
+      "route": "events",
+      "overflow": 0
+    }
+  ],
+  "errors": [],
+  "reducedMotion": "1e-05s"
+}

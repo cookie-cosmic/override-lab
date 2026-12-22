@@ -2,7 +2,7 @@ import React from 'react'
 
 export function Card({ title, subtitle, right, children, flush = false, className = '', id }) {
   return (
-    <section className={`card ${className}`} id={id}>
+    <section className={`card ${className}`} id={id || (typeof title === 'string' ? 'panel-' + title.toLowerCase().replace(/[^a-z0-9]+/g, '-') : undefined)}>
       {(title || right) && (
         <header className="card-h">
           {title && <h2>{title}</h2>}
@@ -50,6 +50,7 @@ export function TeamTag({ team, onClick, side }) {
       }}
       role={onClick ? 'button' : undefined}
       tabIndex={onClick ? 0 : undefined}
+      onKeyDown={e => { if(onClick && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); onClick(team) } }}
     >
       {team}
     </span>

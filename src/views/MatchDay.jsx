@@ -8,11 +8,9 @@ import Tournaments from './Tournaments.jsx'
 import Overview from './Overview.jsx'
 import Matches from './Matches.jsx'
 import EventTable from './EventTable.jsx'
-import Stream from './Stream.jsx'
 const AllianceBriefing=lazy(()=>import('./AllianceBriefing.jsx'))
 const TournamentScenarios=lazy(()=>import('./TournamentScenarios.jsx'))
 import SchedulePanel from './SchedulePanel.jsx'
-import Operations from './Operations.jsx'
 import { Gate } from './AccessPanel.jsx'
 import { useAccess } from '../access/AccessContext.jsx'
 import Countdown from '../components/Countdown.jsx'
@@ -23,17 +21,15 @@ const VIEWS = [
   { id: 'teams', label: 'Teams & scouting', feature: 'scouting' },
   { id: 'matches', label: 'Matches' },
   { id: 'rankings', label: 'Rankings' },
-  { id: 'scenarios', label: 'Scenarios', feature: 'simulation' },
+
   { id: 'skills', label: 'Skills' },
   { id: 'eliminations', label: 'Eliminations' },
   { id: 'brief', label: 'Briefing', feature: 'matchIntelligence' },
-  { id: 'video', label: 'Video Review', feature: 'streamAnalysis' }
 ]
 
 const TABS = [
   { id: 'matches', label: 'Matches' },
   { id: 'schedule', label: 'Schedule' },
-  { id: 'operations', label: 'Operations' }
 ]
 
 const dateLabel = (v) => {
@@ -49,7 +45,7 @@ const dateLabel = (v) => {
 export default function MatchDay({ query, sku, activeTeam, go, eventName }) {
   const { isTeam, isOwner, can } = useAccess()
   const tab = TABS.some((t) => t.id === query?.get('tab')) ? query.get('tab') : 'matches'
-  const view = VIEWS.some((v) => v.id === query?.get('view')) ? query.get('view') : 'overview'
+  const view = (query?.get('view') === 'scenarios' || VIEWS.some((v) => v.id === query?.get('view'))) ? query.get('view') : 'overview'
   const { data: eventsData } = useApi(endpoints.events())
   const event = (eventsData?.events || []).find((e) => e.sku === sku) || null
   const label = event?.name || eventName || sku || null
@@ -96,7 +92,7 @@ export default function MatchDay({ query, sku, activeTeam, go, eventName }) {
           )}
           {!sku ? (
             <>
-              <Note>Open a tournament to review its official results and plan its schedule. Briefing and video review need a team workspace.</Note>
+              <Note>Open a tournament to review its official results and plan its schedule. Briefing requires an approved team workspace.</Note>
               <Tournaments />
             </>
           ) : (
@@ -146,11 +142,6 @@ export default function MatchDay({ query, sku, activeTeam, go, eventName }) {
                 {view === 'rankings' && <EventTable sku={sku} mode="rankings" navigate={go} />}
                 {view === 'skills' && <EventTable sku={sku} mode="skills" navigate={go} />}
                 {view === 'eliminations' && <EventTable sku={sku} mode="eliminations" navigate={go} />}
-                {view === 'video' && (
-                  <Gate feature="streamAnalysis" title="Video review">
-                    <Stream sku={sku} matchKey={matchKey} navigate={go} />
-                  </Gate>
-                )}
                 {view === 'brief' && (
                   <Gate feature="matchIntelligence" title="Pre-match intelligence">
                     <Suspense fallback={<p role="status">Loading alliance briefing…</p>}><AllianceBriefing sku={sku} team={activeTeam} matchKey={matchKey} /></Suspense>
@@ -165,12 +156,6 @@ export default function MatchDay({ query, sku, activeTeam, go, eventName }) {
       {tab === 'schedule' && (
         workspaceReady ? <SchedulePanel sku={sku} /> : (
           <Empty>A team workspace is required for the tournament planner. Enter your team PIN from Home → access.</Empty>
-        )
-      )}
-
-      {tab === 'operations' && (
-        workspaceReady ? <Operations sku={sku} /> : (
-          <Empty>Team operations — tasks, batteries, skills, readiness and judging — live in your team&apos;s private workspace.</Empty>
         )
       )}
     </div>
@@ -191,7 +176,7 @@ const fmtWhen = (v) => {
  * registered tournament, counting down to its published date. Both states label what is official
  * and what is an estimate, so nothing reads as a live field clock.
  */
-function NextUp({ insight, upcoming, workspaceReady, sku, can, go, team }) {
+export function NextUp({ insight, upcoming, workspaceReady, sku, can, go, team }) {
   if (!workspaceReady) return null
 
   if (sku && insight?.available && insight.match) {
@@ -214,7 +199,7 @@ function NextUp({ insight, upcoming, workspaceReady, sku, can, go, team }) {
           <div className="next-up-time">
             <div>
               <div className="tiny dim" style={{ marginBottom: 4 }}>Estimated start</div>
-              <Countdown to={insight.projectedStart} />
+              <Countdown to={insight.projectedStart} expired="Schedule time passed" />
             </div>
             <div className="next-up-labels">
               <span><b>Scheduled</b>{scheduled || 'not published'}</span>
@@ -248,7 +233,7 @@ function NextUp({ insight, upcoming, workspaceReady, sku, can, go, team }) {
             <Btn size="sm" onClick={() => go(`match-day?event=${encodeURIComponent(sku)}&tab=matches&view=${can('matchIntelligence') ? 'brief' : 'overview'}`)}>
               {can('matchIntelligence') ? 'Match briefing' : 'Match details'}
             </Btn>
-            {can('simulation') && <Btn size="sm" onClick={() => go(`match-day?event=${encodeURIComponent(sku)}&view=scenarios`)}>Tournament outlook</Btn>}
+            {can('simulation') && <Btn size="sm" onClick={() => go(`tournaments?event=${encodeURIComponent(sku)}`)}>Tournament outlook</Btn>}
             <Btn size="sm" variant="ghost" onClick={() => go(`match-day?event=${encodeURIComponent(sku)}&tab=schedule`)}>Schedule</Btn>
           </div>
         </div>

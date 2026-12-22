@@ -3,7 +3,6 @@ import { jdel, jpost, endpoints, useApi, fmt, pct, sign, clock, dateTime } from 
 import { Card, Badge, Table, Loading, ErrorBox, TeamTag, Note, Empty, Btn, Claims, Prose, Field } from '../components/ui.jsx'
 import { Line, ProbMeter } from '../components/charts.jsx'
 import { strategyLink } from '../strategy/links.js'
-import RecordingFinder from '../components/RecordingFinder.jsx'
 
 export default function Matches({ sku, navigate, matchKey }) {
   const { data, loading, error, reload } = useApi(sku ? endpoints.matches(sku) : null)
@@ -147,7 +146,7 @@ export default function Matches({ sku, navigate, matchKey }) {
           <Card title="Select a match">
             <Note>
               Pick a match to see phase attribution, who actually produced the margin, why the losing side lost, win-probability
-              counterfactuals, and the video-aligned score tagger.
+              counterfactuals, and the recorded score timeline.
             </Note>
           </Card>
         )}
@@ -209,35 +208,6 @@ function MatchPanel({ sku, matchKey, navigate }) {
           ))}
         </div>
       </Card>
-
-      <Card title="Replay observations">
-        <Btn onClick={() => navigate(`simulation?${new URLSearchParams({ tab: 'replay', event: sku, match: matchKey })}`)}>Review match replay</Btn>
-        <p className="tiny dim">Open private telemetry or manual observations for this match. Availability of a recording is shown separately.</p>
-      </Card>
-      <RecordingFinder key={matchKey} sku={sku} matchKey={matchKey} navigate={navigate} />
-
-      {d.video && (
-        <Card
-          title="Stream"
-          subtitle={d.video.label || d.video.youtube_id}
-          right={
-            <Btn size="sm" onClick={() => navigate(`stream/${sku}?m=${encodeURIComponent(d.key)}`)}>
-              Open stream analysis
-            </Btn>
-          }
-        >
-          {d.media ? (
-            <div className="small muted">
-              Approximate timestamp <span className="mono">{clock(d.media.seek_s)}</span> in the stream · offset {d.media.offset_s}s · requires footage review
-            </div>
-          ) : (
-            <div className="small muted">The stream is not aligned to this match yet.</div>
-          )}
-          <div className="tiny dim" style={{ marginTop: 6 }}>
-            Playback, offsets and approximate schedule alignment are available in Stream analysis.
-          </div>
-        </Card>
-      )}
 
       {a.phases?.available && (
         <Card title="Phase breakdown" subtitle={`covers ${pct(a.phases.coverage)} of the recorded score`}>
@@ -315,9 +285,7 @@ function MatchPanel({ sku, matchKey, navigate }) {
             {(d.wpa.biggestSwing.wpa * 100).toFixed(1)}pp
           </div>
         )}
-        <div style={{ marginTop: 12 }}>
-          <Tagger detail={d} onChanged={reload} />
-        </div>
+
       </Card>
 
       {a.counterfactuals?.red?.projections?.length > 0 && (

@@ -69,7 +69,7 @@ function ScenarioWorkspace({sku,team}) {
   const pending=snap?.matches.filter(m=>!m.completed)||[]
   const updateOverride=(key,value)=>{setOverrides(o=>({...o,[key]:{...o[key],...value}}));setImportance(null)}
   if(!sku)return <Empty>Open a tournament to view its scenarios.</Empty>
-  return <div className="dominion">
+  return <div className="dominion"><nav className="apex-section-nav" aria-label="Tournament analysis sections">{[['Tournament Outlook','Outlook'],['What-If Lab','What-If'],['Target Seed Optimizer · Match importance and rooting guide','Match importance'],['Alliance Draft Room','Draft room'],['Evidence and confidence','Evidence']].map(([title,label]) => <a key={title} href={'#panel-' + title.toLowerCase().replace(/[^a-z0-9]+/g,'-')} onClick={e => {e.preventDefault();document.getElementById('panel-' + title.toLowerCase().replace(/[^a-z0-9]+/g,'-'))?.scrollIntoView({block:'start'})}}>{label}</a>)}</nav>
     <Card title="Tournament Outlook" subtitle="Project Dominion · event-wide scenarios" right={<Badge tone="warn">experimental model</Badge>}>
       <Note>Every trial completes one shared tournament. Published results remain fixed. Forecast intervals describe this model and its assumptions; more trials do not establish real-world accuracy.</Note>
       {data.loading&&!snap&&<p role="status">Reading official event state…</p>}

@@ -83,12 +83,11 @@ function BriefingWorkspace({sku,team,initialMatch}) {
           <p className="small">Capabilities: {p?.actions.map(a=>a.label).join(', ')||'unknown'}</p>{p&&<p className="tiny dim">{p.source} · revision {p.revision} · {p.at} · {p.reference||'no evidence reference'}<br/>Limitations: {p.limitations||'not reported'}</p>}
           <Btn size="sm" variant="ghost" onClick={()=>navigate(`public/${number}`)}>Open Team Lab · {number}</Btn></div>
         })}</div>
-        <details><summary>Existing private Scout Board, Strategy Lab and reviewed replay evidence</summary>
+        <details><summary>Existing private scouting and strategy evidence</summary>
           <p className="tiny dim">These records are private workspace evidence. They are not copied into driver or coordination exports, and do not automatically certify actions or autonomous routes.</p>
           {(scouting.data?.records||[]).filter(r=>context.alliance.includes(r.team)).map(r=><div key={r.team}><strong>{r.team} · Scout Board</strong><pre>{JSON.stringify(r.data,null,2)}</pre></div>)}
           {(strategyEvidence.data?.records||[]).filter(r=>context.alliance.includes(r.team)).map(r=><p className="small" key={r.id}>{r.team}: {r.metric} = {r.value} · revision {r.revision} · {r.at} · {r.source||'workspace observation'}</p>)}
-          {(replayEvidence.data?.records||[]).filter(r=>r.replay?.source.reviewed&&r.replay?.robots.some(robot=>context.alliance.includes(robot.team))).map(r=><p key={r.id}>Reviewed replay: {r.title} · {r.replay.matchKey||'match unspecified'}</p>)}
-          {can('streamAnalysis')&&<Btn size="sm" onClick={()=>navigate(`simulation?tab=replay&event=${encodeURIComponent(sku)}&match=${encodeURIComponent(activeKey)}`)}>Open supporting Match Replay</Btn>}
+          {(replayEvidence.data?.records||[]).filter(r=>r.replay?.source.reviewed&&r.replay?.robots.some(robot=>context.alliance.includes(robot.team))).map(r=><p key={r.id}>Historical reviewed observation: {r.title} · {r.replay.matchKey||'match unspecified'}</p>)}
           {[scouting,strategyEvidence,replayEvidence].map((data,i)=>data.error?<Note key={i} tone="warn">Evidence source unavailable: {data.error}</Note>:null)}
         </details>
         <details><summary>Record current robot capabilities and autonomous evidence</summary>

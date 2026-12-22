@@ -10,10 +10,14 @@ import MetaPage from './MetaPage.jsx'
 import { Gate } from './AccessPanel.jsx'
 import SeasonRankings from './SeasonRankings.jsx'
 
+import TeamPage from './TeamPage.jsx'
+import PublicTeams from './PublicTeam.jsx'
+import { useState as useSearchState } from 'react'
 const TABS = [
+  { id: 'lab', label: 'Team Lab' },
   { id: 'teams', label: 'Automatic scouting', feature: 'scouting' },
   { id: 'notes', label: 'Scout notes', feature: 'scouting' },
-  { id: 'strategy', label: 'Strategy', feature: 'allianceStrategy' },
+  { id: 'strategy', label: 'Opponents & Counters', feature: 'allianceStrategy' },
   { id: 'analytics', label: 'Analytics', feature: 'metaModel' }
 ]
 
@@ -25,8 +29,11 @@ export default function Intelligence({ query, sku, activeTeam }) {
   const { can } = useAccess()
   const initial = TABS.some((t) => t.id === query?.get('tab')) ? query.get('tab') : 'teams'
   const [tab, setTab] = useState(initial)
+  const [teamSearch, setTeamSearch] = useSearchState(query?.get('team') || activeTeam || '')
+  const [selectedTeam, setSelectedTeam] = useSearchState(activeTeam || '')
   useEffect(() => setTab(initial), [initial])
   const opp = query?.get('opp') || null
+  useEffect(() => { if(query?.get('team')) {setTeamSearch(query.get('team'));setSelectedTeam(query.get('team'))} }, [query?.get('team')])
 
   const setTabAndHash = (id) => {
     setTab(id)
@@ -46,6 +53,7 @@ export default function Intelligence({ query, sku, activeTeam }) {
         ))}
       </nav>
 
+      {tab === 'lab' && <><form className="toolbar" onSubmit={e => { e.preventDefault(); setSelectedTeam(teamSearch.trim().toUpperCase()) }}><label>Team number<input value={teamSearch} onChange={e => setTeamSearch(e.target.value)} placeholder="Search a team" maxLength={8}/></label><Btn type="submit" variant="primary" disabled={!teamSearch.trim()}>Open Team Lab</Btn></form>{selectedTeam ? (sku ? <TeamPage sku={sku} team={selectedTeam} vs={opp} navigate={navigate}/> : <PublicTeams team={selectedTeam}/>) : <Empty>Enter a team number to inspect its published performance and evidence.</Empty>}</>}
       {tab === 'teams' && (
         <Gate feature="scouting" title="Scouting and team lab">
           <AutoScouting sku={sku} team={activeTeam} />
